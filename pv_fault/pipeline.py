@@ -19,7 +19,7 @@ def label_and_normalize(clean_df: pd.DataFrame, k_plant: float | None = None) ->
 
 def build_features(labeled: pd.DataFrame, twin, horizon: int = C.HORIZON_SLOTS) -> pd.DataFrame:
     k = labeled.attrs["k_plant"]
-    df = add_forecast_features(labeled, k, twin)
+    df = add_forecast_features(labeled, k, twin, horizon)
     df = add_target(df, horizon)
     df.attrs["k_plant"] = k
     return df

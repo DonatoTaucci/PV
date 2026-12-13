@@ -30,6 +30,17 @@ FORECAST_FEATURES = [
     "PLANT_FRAC_FAULT",
 ]
 
+# Gruppi di feature di ricorrenza giornaliera (cosa è successo alla stessa ora nei
+# giorni precedenti: ombre fisse, scatti nelle ore calde, ...). Non sono sempre
+# utili, quindi vengono provati uno alla volta in fase di selezione.
+SEASONAL_GROUPS = {
+    "ricorrenza_7g": ["EL_AHEAD_7D"],
+    "ricorrenza_impianto": ["PLANT_EL_AHEAD_D1"],
+    "ricorrenza_3g": ["EL_AHEAD_3D", "RP_AHEAD_MIN_3D"],
+    "ricorrenza_completa": ["EL_AHEAD_D1", "EL_AHEAD_3D", "EL_AHEAD_7D", "EL_NOW_D1",
+                            "RP_AHEAD_MIN_D1", "RP_AHEAD_MIN_3D", "PLANT_EL_AHEAD_D1"],
+}
+
 
 def add_time_features(df: pd.DataFrame) -> pd.DataFrame:
     h = df["DATE_TIME"].dt.hour + df["DATE_TIME"].dt.minute / 60
@@ -38,7 +49,34 @@ def add_time_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def add_forecast_features(df: pd.DataFrame, k_plant: float, twin=None) -> pd.DataFrame:
+def add_seasonal_features(df: pd.DataFrame, horizon: int = C.HORIZON_SLOTS) -> pd.DataFrame:
+    """Feature di ricorrenza giornaliera.
+
+    Per l'istante t guardo la finestra [t+1, t+H] spostata indietro di 1..7 giorni:
+    se ieri, alla stessa ora, l'inverter è andato in guasto, è probabile che
+    succeda di nuovo. Usa solo dati passati perché H è molto minore di un giorno.
+    """
+    g = df.groupby("SOURCE_KEY")
+    day = C.SLOTS_PER_DAY
+    df["_el"] = df["LABEL"].isin([1, 2]).astype(float).where(df["LABEL"] >= 0)
+    for d in range(1, 8):
+        win = pd.concat([g["_el"].shift(day * d - h) for h in range(1, horizon + 1)], axis=1)
+        df[f"_el_d{d}"] = win.max(axis=1)
+    for d in (1, 2, 3):
+        win = pd.concat([g["R_PEER"].shift(day * d - h) for h in range(1, horizon + 1)], axis=1)
+        df[f"_rp_d{d}"] = win.min(axis=1)
+    df["EL_AHEAD_D1"] = df["_el_d1"]
+    df["EL_AHEAD_3D"] = df[[f"_el_d{d}" for d in (1, 2, 3)]].mean(axis=1)
+    df["EL_AHEAD_7D"] = df[[f"_el_d{d}" for d in range(1, 8)]].mean(axis=1)
+    df["EL_NOW_D1"] = g["_el"].shift(day)
+    df["RP_AHEAD_MIN_D1"] = df["_rp_d1"]
+    df["RP_AHEAD_MIN_3D"] = df[["_rp_d1", "_rp_d2", "_rp_d3"]].median(axis=1)
+    df["PLANT_EL_AHEAD_D1"] = df.groupby("DATE_TIME")["EL_AHEAD_D1"].transform("mean")
+    return df.drop(columns=[c for c in df.columns if c.startswith("_")])
+
+
+def add_forecast_features(df: pd.DataFrame, k_plant: float, twin=None,
+                          horizon: int = C.HORIZON_SLOTS) -> pd.DataFrame:
     """Richiede un DataFrame su griglia completa, ordinato per inverter e tempo."""
     df = add_time_features(df.sort_values(["SOURCE_KEY", "DATE_TIME"]).reset_index(drop=True))
     g = df.groupby("SOURCE_KEY", group_keys=False)
@@ -82,7 +120,8 @@ def add_forecast_features(df: pd.DataFrame, k_plant: float, twin=None) -> pd.Dat
     df["STATE"] = lab.where(lab >= 0, 0)
     df["IRR_DIFF_1H"] = df["IRRADIATION"] - g["IRRADIATION"].shift(4)
     df["DELTA_T"] = df["MODULE_TEMPERATURE"] - df["AMBIENT_TEMPERATURE"]
-    return df.drop(columns=["_tmp"])
+    df = df.drop(columns=["_tmp"])
+    return add_seasonal_features(df, horizon)
 
 
 def add_target(df: pd.DataFrame, horizon: int = C.HORIZON_SLOTS) -> pd.DataFrame:

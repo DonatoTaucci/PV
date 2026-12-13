@@ -1,7 +1,8 @@
 """Cause probabili e controlli consigliati per ogni tipo di guasto.
 
-analyze_description() è una prima versione a parole chiave per l'analisi di
-descrizioni testuali; non è ancora collegata al sito.
+analyze_description() riconosce i sintomi in una descrizione libera con delle
+espressioni regolari; è la modalità usata dal sito quando non è configurato un
+modello linguistico (vedi assistant.py).
 """
 from __future__ import annotations
 
@@ -73,7 +74,7 @@ KNOWLEDGE_BASE = {
 # parole chiave -> (categoria, peso). Il testo viene normalizzato senza accenti.
 KEYWORDS = {
     "INVERTER_FERMO": [
-        (r"\b(spento|fermo|ferma|bloccat\w*|trip|scatt\w*)\b", 2),
+        (r"\b(spento|spenta|spegn\w*|fermo|ferma|si ferma|bloccat\w*|si blocca|trip|scatt\w*)\b", 2),
         (r"non produce|produzione (a )?zero|potenza (a )?zero|0 ?kw", 3),
         (r"isolamento|dispersion\w*|guasto a terra|ground fault|riso", 3),
         (r"allarme|errore|codice", 1),
@@ -126,6 +127,18 @@ def analyze_description(text: str) -> list[dict]:
         results[0]["note"] = ("Il problema compare nelle ore più calde: considerare derating termico "
                               "o sovratensione di rete.")
     return results
+
+
+SAFETY = (r"arco|scintill\w*|odore di bruciat\w*|bruciat\w*|fumo|isolamento|dispersion\w*|"
+          r"guasto a terra|ground fault|riso")
+
+
+def safety_note(text: str) -> str | None:
+    if re.search(SAFETY, _normalize(text)):
+        return ("Possibile rischio elettrico: non riarmare l'inverter prima di aver misurato "
+                "l'isolamento delle stringhe; in caso di odore di bruciato o archi sezionare "
+                "il lato DC e intervenire solo con personale abilitato.")
+    return None
 
 
 def recommend(category: str) -> dict:

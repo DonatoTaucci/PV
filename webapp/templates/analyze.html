@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Analizza dati{% endblock %}
+{% block head %}<script src="/static/chart.umd.js?v=4.4.1"></script>{% endblock %}
+{% block content %}
+<h1>Analizza i dati SCADA di un impianto</h1>
+<p class="muted">Il modello addestrato sui due impianti viene applicato ai tuoi dati: pulizia, etichette, rischio di guasto
+  per ogni inverter nelle prossime {{ card.horizon_min }} minuti e azioni consigliate. I file non vengono salvati.</p>
+
+{% if error %}<div class="error-box"><strong>Non riesco ad analizzare i dati.</strong> {{ error }}</div>{% endif %}
+
+<div class="grid two">
+  <form class="card" method="post" enctype="multipart/form-data" data-busy>
+    <h3>Carica i tuoi file</h3>
+    <div class="field">
+      <label for="files">Uno o due file CSV</label>
+      <input id="files" type="file" name="files" accept=".csv,text/csv" multiple required>
+      <div class="hint">Due file come nel dataset Kaggle (generazione + meteo) oppure un unico file con tutte le colonne.</div>
+    </div>
+    <button class="btn primary" type="submit"><span class="spinner"></span>Analizza</button>
+  </form>
+  <form class="card" method="post" data-busy>
+    <h3>Non hai dati a portata di mano?</h3>
+    <p class="muted small">Prova con 4 giorni dell'impianto 2 (14–17/06/2020, 22 inverter), lo stesso formato che puoi usare per i tuoi dati.
+      <a href="/analizza/esempio.csv">Scarica il file di esempio</a>.</p>
+    <input type="hidden" name="esempio" value="1">
+    <button class="btn ghost" type="submit"><span class="spinner"></span>Usa i dati di esempio</button>
+  </form>
+</div>
+
+{% if not result %}
+<details class="card" {{ 'open' if error }}>
+  <summary>Formato dei file</summary>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Colonna</th><th>Contenuto</th><th>Obbligatoria</th></tr></thead>
+    <tbody>
+      <tr><td><code>DATE_TIME</code></td><td>data e ora, ogni 15 minuti (AAAA-MM-GG HH:MM o GG-MM-AAAA HH:MM)</td><td>sì</td></tr>
+      <tr><td><code>SOURCE_KEY</code></td><td>identificativo dell'inverter (almeno 3 inverter)</td><td>sì</td></tr>
+      <tr><td><code>DC_POWER</code></td><td>potenza DC in kW</td><td>sì</td></tr>
+      <tr><td><code>AC_POWER</code></td><td>potenza AC in kW (serve a controllare la scala della DC)</td><td>consigliata</td></tr>
+      <tr><td><code>IRRADIATION</code></td><td>irraggiamento in kW/m² (o W/m², viene convertito)</td><td>sì</td></tr>
+      <tr><td><code>MODULE_TEMPERATURE</code>, <code>AMBIENT_TEMPERATURE</code></td><td>temperature in °C</td><td>consigliate</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">Sono riconosciuti anche nomi comuni come <code>timestamp</code>, <code>inverter</code>, <code>irraggiamento</code>,
+    <code>t_mod</code>; separatore virgola o punto e virgola. Più giorni di dati ci sono (fino a 7), più informazioni ha il modello.</p>
+</details>
+{% endif %}
+
+{% if result %}{% set s = result.summary %}
+<h2>Risultato <span class="muted small">· {{ source }}</span></h2>
+<p class="muted">Situazione all'ultimo istante diurno disponibile: <strong>{{ result.reference_time }}</strong>.
+  Allarme quando il rischio supera il {{ (result.threshold * 100)|round|int }} %.</p>
+{% for n in result.notes %}<div class="notice info small">{{ n }}</div>{% endfor %}
+
+<div class="kpis">
+  <div class="kpi"><div class="v">{{ s.n_inverters }}</div><div class="l">inverter analizzati</div><div class="s">{{ s.days }} giorni di dati</div></div>
+  <div class="kpi"><div class="v">{{ s.faulty_now }}</div><div class="l">in guasto adesso</div></div>
+  <div class="kpi"><div class="v">{{ s.at_risk }}</div><div class="l">a rischio nelle prossime {{ result.horizon_minutes // 60 }} ore</div></div>
+  <div class="kpi"><div class="v">{{ s.alarms_today }}</div><div class="l">allarmi nell'ultima giornata</div></div>
+</div>
+
+{% for a in result.plant_alerts %}
+<div class="notice"><span class="badge s-{{ a.category }}">{{ a.title }}</span>
+  <span class="small muted">({{ a.slots }} istanti sospetti)</span> {{ a.actions|join(' ') }}</div>
+{% endfor %}
+
+<div class="card">
+  <h3>Rischio nell'ultima giornata, per inverter</h3>
+  <div class="legend">
+    <span><i class="sq" style="background: color-mix(in srgb, var(--series-1) 25%, transparent)"></i>rischio basso</span>
+    <span><i class="sq" style="background: var(--series-1)"></i>rischio alto</span>
+    <span><i class="sq" style="outline: 2px solid var(--ink); outline-offset: -2px"></i>allarme</span>
+    <span><i class="sq" style="background: var(--warning)"></i>sottoprestazione in corso</span>
+    <span><i class="sq" style="background: var(--critical)"></i>inverter fermo</span>
+    <span><i class="sq" style="background: repeating-linear-gradient(45deg, var(--neutral) 0 2px, transparent 2px 5px)"></i>dati mancanti</span>
+  </div>
+  <div class="heat-scroll"><div class="heat" id="heat"></div></div>
+</div>
+
+<div class="card">
+  <h3>Impianto negli ultimi giorni: potenza misurata e attesa</h3>
+  <p class="muted small">Potenza DC mediana per inverter, normalizzata (equivale a un irraggiamento in kW/m²), contro quella stimata dal gemello digitale.
+    Uno scarto persistente indica perdite comuni a tutti gli inverter (sporcamento, sensore meteo).</p>
+  <div class="legend"><span><i style="background: var(--series-1)"></i>misurata</span><span><i style="background: var(--series-2)"></i>attesa</span></div>
+  <div class="chart-box"><canvas id="plant"></canvas></div>
+</div>
+
+<h2>Inverter</h2>
+<div class="card table-wrap"><table>
+  <thead><tr><th>Inverter</th><th>Stato adesso</th><th class="num">r<sub>peer</sub></th><th>Rischio a {{ result.horizon_minutes // 60 }} h</th>
+    <th class="num">Allarmi oggi</th><th class="num">Istanti in guasto (tutto il periodo)</th><th>Cosa fare</th></tr></thead>
+  <tbody>{% for i in result.inverters %}
+  <tr>
+    <td><code>{{ i.inverter }}</code></td>
+    <td><span class="badge s-{{ i.state_now }}">{{ i.state_now|replace('_', ' ')|lower }}</span></td>
+    <td class="num">{{ i.r_peer if i.r_peer is not none else '—' }}</td>
+    <td>{% if i.risk is not none %}<div class="meter"><div class="track"><div class="fill {{ 'hot' if i.risk >= result.threshold }}" style="width: {{ (i.risk * 100)|round(1) }}%"></div>
+      <div class="tick" style="left: {{ (result.threshold * 100)|round(1) }}%"></div></div><span>{{ (i.risk * 100)|round|int }} %</span></div>
+      {% else %}<span class="muted small">già in guasto</span>{% endif %}</td>
+    <td class="num">{{ i.alarms_today }}</td>
+    <td class="num small">{{ i.fault_slots.SOTTOPRESTAZIONE }} sott. · {{ i.fault_slots.INVERTER_FERMO }} fermo · {{ i.fault_slots.PERDITA_COMUNICAZIONE }} dati</td>
+    <td>{% if i.recommendation %}<details><summary>{{ i.recommendation.title }}</summary>
+      <p class="small muted">Cause tipiche: {{ i.recommendation.causes|join('; ') }}.</p>
+      <ul class="tight small">{% for x in i.recommendation.actions %}<li>{{ x }}</li>{% endfor %}</ul></details>
+      {% else %}<span class="muted small">nessuna azione</span>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+<p><button class="btn ghost" type="button" id="dl">Scarica le predizioni (CSV)</button>
+  <a class="btn ghost" href="/descrivi">Descrivi cosa vedi in campo</a></p>
+
+<details class="card"><summary>Report della pulizia dei dati</summary>
+  <table class="kv">{% for k, v in result.cleaning.items() %}<tr><th>{{ k|replace('_', ' ') }}</th><td class="num">{{ v }}</td></tr>{% endfor %}</table>
+</details>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}{% if result %}
+<script id="heat-data" type="application/json">{{ result.heatmap|tojson }}</script>
+<script id="plant-data" type="application/json">{{ result.plant_series|tojson }}</script>
+<script id="csv-data" type="application/json">{{ result.csv|tojson }}</script>
+<script>
+  var heat = JSON.parse(document.getElementById("heat-data").textContent);
+  var plant = JSON.parse(document.getElementById("plant-data").textContent);
+  var chart;
+  function draw() {
+    renderHeatmap(document.getElementById("heat"), heat);
+    chartDefaults();
+    if (chart) chart.destroy();
+    chart = new Chart(document.getElementById("plant"), {
+      type: "line",
+      data: {labels: plant.times, datasets: [
+        {label: "misurata", data: plant.measured, borderColor: cssVar("--series-1"), spanGaps: false},
+        {label: "attesa", data: plant.expected, borderColor: cssVar("--series-2"), spanGaps: false}
+      ]},
+      options: {interaction: {mode: "index", intersect: false},
+        scales: {x: {ticks: {maxTicksLimit: 8, autoSkip: true}, grid: {display: false}},
+                 y: {beginAtZero: true, title: {display: true, text: "kW/m² equivalenti"}}},
+        plugins: {tooltip: {callbacks: {label: function (c) { return " " + (c.parsed.y === null ? "—" : c.parsed.y.toFixed(3)) + "  " + c.dataset.label; }}}}},
+      plugins: [crosshair]
+    });
+  }
+  draw();
+  document.addEventListener("themechange", draw);
+  document.getElementById("dl").addEventListener("click", function () {
+    downloadText(JSON.parse(document.getElementById("csv-data").textContent), "predizioni_pv_fault.csv");
+  });
+</script>
+{% endif %}{% endblock %}

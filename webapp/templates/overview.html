@@ -1,38 +1,78 @@
 {% extends "base.html" %}
+{% block title %}Panoramica{% endblock %}
 {% block content %}
-<p class="lead">Il modello stima, per ogni inverter che in questo momento funziona normalmente, la probabilità che
-entro le prossime {{ card.horizon_min }} minuti si fermi o vada in sottoprestazione rispetto agli inverter vicini.
-Gli inverter già in guasto vengono segnalati direttamente dalle regole di diagnosi.</p>
-
 {% set o = m.onset_electrical %}{% set e = m.events_at_validation_threshold %}{% set a = m.at_validation_threshold %}
-<h2>Prestazioni del modello finale (test sugli ultimi 7 giorni, mai visti in addestramento)</h2>
-<div class="kpis">
-  <div class="kpi"><div class="v">{{ o.AP }}</div><div class="l">AUC-PR insorgenza guasti<br><span class="muted">IC95 {{ m.CI95_AP_electrical.low }}–{{ m.CI95_AP_electrical.high }}</span></div></div>
-  <div class="kpi"><div class="v">×{{ o.lift_AP_over_prevalence }}</div><div class="l">rispetto a un classificatore casuale<br><span class="muted">prevalenza {{ o.prevalence }}</span></div></div>
-  <div class="kpi"><div class="v">{{ (e.event_recall*100)|round|int }} %</div><div class="l">guasti anticipati<br><span class="muted">{{ e.events_anticipated }} su {{ e.n_events }} eventi</span></div></div>
-  <div class="kpi"><div class="v">{{ e.median_lead_min|int }} min</div><div class="l">anticipo mediano</div></div>
-  <div class="kpi"><div class="v">{{ e.false_alarms_per_inverter_day }}</div><div class="l">falsi allarmi per inverter al giorno</div></div>
-</div>
-<p class="muted">Soglia d'allarme {{ card.threshold|round(3) }}, scelta sulla validazione. Alla stessa soglia, sul singolo istante:
-precision {{ a.precision }}, recall {{ a.recall }}. Un modello euristico senza apprendimento (1 − r_peer dell'ultima ora) ottiene AUC-PR {{ m.heuristic_AP }}.</p>
+<section class="hero">
+  <div>
+    <div class="eyebrow">Manutenzione predittiva per impianti fotovoltaici</div>
+    <h1>Quali inverter rischiano di fermarsi nelle prossime {{ card.horizon_min // 60 }} ore?</h1>
+    <p class="lead">Il sistema legge i dati SCADA di produzione e meteo, li pulisce, confronta ogni inverter
+      con gli altri dello stesso impianto e con la potenza attesa, e stima per ciascuno il rischio di
+      fermo o di calo di produzione. Per ogni allarme indica cause probabili e controlli da fare.</p>
+    <div class="actions">
+      <a class="btn primary" href="/analizza">Analizza i tuoi dati SCADA</a>
+      <a class="btn ghost" href="/descrivi">Descrivi un problema</a>
+    </div>
+  </div>
+  <div class="hero-card">
+    <div class="eyebrow">Sul periodo di test (7 giorni mai visti)</div>
+    <div class="kpis" style="grid-template-columns: 1fr 1fr; margin: 0">
+      <div class="kpi"><div class="v">{{ e.events_anticipated }}/{{ e.n_events }}</div><div class="l">guasti anticipati</div></div>
+      <div class="kpi"><div class="v">{{ e.median_lead_min|int }} min</div><div class="l">anticipo mediano</div></div>
+      <div class="kpi"><div class="v">×{{ o.lift_AP_over_prevalence }}</div><div class="l">meglio di un allarme casuale (AUC-PR)</div></div>
+      <div class="kpi"><div class="v">{{ e.false_alarms_per_inverter_day }}</div><div class="l">falsi allarmi per inverter al giorno</div></div>
+    </div>
+  </div>
+</section>
 
-<h2>Come è costruito</h2>
+<h2>Cosa si può fare</h2>
 <div class="grid">
-  <div class="card"><h3>1. Pulizia</h3><p>Griglia completa a 15 minuti per inverter. Correzione della scala DC dell'impianto 1 (fattore {{ reports[1].dc_scale_factor_applied }}).
-  Imputazione solo dove è fisicamente giustificata (notte, buchi brevi). Verifica della sincronizzazione meteo/produzione.</p></div>
-  <div class="card"><h3>2. Etichette</h3><p>Il dataset non contiene etichette di guasto. Ogni inverter viene confrontato con la mediana degli altri nello stesso istante (r_peer):
-  fermo se r_peer &lt; {{ M.protocol.label_thresholds.trip }}, sottoprestazione se &lt; {{ M.protocol.label_thresholds.under }} per almeno 45 min.</p></div>
-  <div class="card"><h3>3. Gemello digitale</h3><p>Potenza attesa da irraggiamento, temperatura dei moduli e ora del giorno. Modello scelto: <code>{{ card.twin }}</code>.
-  Lo scarto tra potenza misurata e attesa è una delle feature.</p></div>
-  <div class="card"><h3>4. Classificatore</h3><p>{{ card.features|length }} feature adimensionali (storia di r_peer, scarti dal gemello, meteo, ora).
-  Scelto tra {{ M.selection['P1+2'].classifier_validation|length - 1 }} candidati (regressione logistica, random forest, LightGBM): <code>{{ card.classifier }}</code>.</p></div>
+  <div class="card"><h3>Analizzare nuovi dati</h3>
+    <p class="muted">Carica i CSV di generazione e meteo di un impianto: ottieni lo stato attuale di ogni inverter,
+      il rischio a 2 ore, la mappa del rischio della giornata e le azioni consigliate.</p>
+    <a href="/analizza">Vai all'analisi →</a></div>
+  <div class="card"><h3>Descrivere un problema</h3>
+    <p class="muted">Scrivi a parole cosa succede in campo (spegnimenti, cali, allarmi): il sistema propone le ipotesi
+      di guasto più probabili e i controlli da fare.</p>
+    <a href="/descrivi">Descrivi →</a></div>
+  <div class="card"><h3>Vedere il modello al lavoro</h3>
+    <p class="muted">Scegli un inverter e un giorno del periodo di test e confronta il rischio previsto con
+      quello che è successo davvero.</p>
+    <a href="/esplora">Esplora le predizioni →</a></div>
 </div>
 
-<h2>Protocollo</h2>
-<table class="card">
-  <tr><th>Train</th><td>{{ M.protocol.splits['1'].train[0] }} → {{ M.protocol.splits['1'].train[1] }} (20 giorni)</td></tr>
-  <tr><th>Validazione</th><td>{{ M.protocol.splits['1'].val[0] }} → {{ M.protocol.splits['1'].val[1] }} (7 giorni): scelta di modello, iperparametri e soglia</td></tr>
-  <tr><th>Test</th><td>{{ M.protocol.splits['1'].test[0] }} → {{ M.protocol.splits['1'].test[1] }} (7 giorni): usato una sola volta</td></tr>
-  <tr><th>Cross-impianto</th><td>addestramento su un impianto e test su tutti i 34 giorni dell'altro</td></tr>
-</table>
+<h2>Come funziona</h2>
+<div class="grid steps">
+  <div class="card"><h3>Pulizia</h3><p class="muted small">Griglia completa a 15 minuti per ogni inverter, correzione della scala DC
+    (impianto 1, fattore {{ reports[1].dc_scale_factor_applied }}), imputazione solo dove è fisicamente giustificata e
+    verifica che gli orologi di meteo e produzione siano allineati.</p></div>
+  <div class="card"><h3>Etichette</h3><p class="muted small">Il dataset non ha etichette di guasto. Ogni inverter è confrontato con la
+    mediana degli altri nello stesso istante (r<sub>peer</sub>): fermo sotto {{ M.protocol.label_thresholds.trip }},
+    sottoprestazione sotto {{ M.protocol.label_thresholds.under }} per almeno 45 minuti.</p></div>
+  <div class="card"><h3>Gemello digitale</h3><p class="muted small">Stima la potenza attesa da irraggiamento, temperatura dei moduli e ora
+    (<code>{{ card.twin }}</code>). Lo scarto tra misura e attesa è una delle {{ card.features|length }} feature.</p></div>
+  <div class="card"><h3>Previsione</h3><p class="muted small">Un classificatore (<code>{{ card.classifier }}</code>, scelto tra
+    {{ M.selection['P1+2'].classifier_validation|length - 1 }} candidati) stima la probabilità che un inverter
+    oggi normale si fermi o perda resa entro {{ card.horizon_min }} minuti. Sopra la soglia
+    {{ (card.threshold * 100)|round|int }} % parte l'allarme.</p></div>
+</div>
+
+<h2>La prova più difficile: un impianto mai visto</h2>
+<p class="muted">Il modello viene addestrato su un impianto e applicato all'altro, senza alcun riadattamento.
+  L'AUC-PR va confrontata con la prevalenza, cioè con quella di un allarme casuale.</p>
+<div class="card table-wrap"><table>
+  <thead><tr><th>Prova</th><th class="num">AUC-PR</th><th>IC 95 %</th><th class="num">Allarme casuale</th><th class="num">Regola semplice</th><th class="num">Guasti anticipati</th></tr></thead>
+  <tbody>{% for k, r in cross.items() %}<tr>
+    <td>{{ k.replace('_to_', ' → ').replace('P', 'Impianto ') }}</td>
+    <td class="num"><strong>{{ r.onset_electrical.AP }}</strong></td>
+    <td>{{ r.CI95_AP_electrical.low }}–{{ r.CI95_AP_electrical.high }}</td>
+    <td class="num">{{ r.onset_electrical.prevalence }}</td>
+    <td class="num">{{ r.heuristic_AP }}</td>
+    <td class="num">{{ r.events_at_validation_threshold.events_anticipated }}/{{ r.events_at_validation_threshold.n_events }}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+
+<div class="notice"><strong>Da sapere.</strong> Le etichette sono ricavate dai dati con regole, non da interventi di
+  manutenzione registrati; i dati coprono 34 giorni di una sola stagione e il test contiene poche decine di guasti, per cui
+  gli intervalli di confidenza sono ampi. I dettagli sono nelle pagine <a href="/risultati">Risultati</a> e <a href="/metodo">Metodo</a>.</div>
 {% endblock %}

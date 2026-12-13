@@ -1,10 +1,15 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "trained_on": "Plant 1 + Plant 2, 15/05-17/06/2020",
-  "twin": "fisico",
-  "classifier": "random_forest_leaf50",
-  "threshold": 0.2382,
+  "twin": "ibrido_fisico+lightgbm",
+  "classifier": "extra_trees_leaf20_bil",
+  "threshold": 0.2022,
+  "calibration_platt": [
+    1.0737996903659053,
+    -2.1004368683157932
+  ],
   "horizon_min": 120,
+  "feature_set": "ricorrenza_7g",
   "features": [
     "R_PEER",
     "R_PEER_MEAN_1H",
@@ -26,7 +31,8 @@
     "DELTA_T",
     "HOUR_SIN",
     "HOUR_COS",
-    "PLANT_FRAC_FAULT"
+    "PLANT_FRAC_FAULT",
+    "EL_AHEAD_7D"
   ],
   "twin_features": [
     "IRRADIATION",
@@ -40,6 +46,6 @@
     "2": "INVERTER_FERMO",
     "3": "PERDITA_COMUNICAZIONE"
   },
-  "selection": "AP sulla validazione combinata P1+P2 (giorni 21-27)",
+  "selection": "AP media su due finestre di validazione (giorni 14-20 e 21-27), P1+P2",
   "expected_performance": "vedi in_plant_test['P1+2'] in results/metrics.json"
 }

@@ -10,15 +10,32 @@ I dati sono quelli di [Solar Power Generation Data](https://www.kaggle.com/datas
 (Kaggle): due impianti in India, 22 inverter ciascuno, 34 giorni con campionamento a 15 minuti.
 I CSV originali sono in `data/raw/`.
 
+## Il sito
+
+| Pagina | Cosa fa |
+|---|---|
+| Panoramica | riassunto del progetto e dei risultati sul test |
+| Analizza dati | si caricano i CSV di un impianto (generazione + meteo, oppure un file unico) e si ottengono stato e rischio a 2 ore di ogni inverter, mappa del rischio della giornata, confronto con la potenza attesa e azioni consigliate; c'è un file di esempio in `data/sample/` |
+| Descrivi un problema | si descrivono a parole i sintomi e il sito propone le ipotesi di guasto e i controlli da fare |
+| Esplora | predizioni sul periodo di test, inverter per inverter e giorno per giorno |
+| Risultati | metriche di validazione e test, confronto tra impianti, confronto con la prima versione |
+| Metodo | pulizia dei dati, etichette, protocollo, scelta delle metriche, confronto con altri lavori |
+
+La pagina "Descrivi un problema" funziona sempre con regole a parole chiave. Se sul server sono
+impostate le variabili `ANTHROPIC_API_KEY` (la chiave API) e `PV_LLM_MODEL` (il nome del modello, uno
+di quelli elencati nella documentazione dell'API), usa anche un modello linguistico, che restituisce le
+ipotesi in un formato fisso (categoria, plausibilità, motivazione, controlli). Se la chiamata fallisce
+si torna alle regole.
+
 ## Avvio rapido
 
 ```bash
 pip install -r requirements.txt
 python scripts/run_experiments.py     # addestramento, validazione e test (circa 4 minuti)
-python webapp/app.py                  # dashboard su http://127.0.0.1:5000
+python webapp/app.py                  # sito su http://127.0.0.1:5000
 ```
 
-Con `python scripts/run_experiments.py --fast` si salta l'analisi di sensibilità (circa 2 minuti).
+Con `python scripts/run_experiments.py --fast` si salta l'analisi di sensibilità.
 
 Lo script rigenera:
 
@@ -26,26 +43,30 @@ Lo script rigenera:
 - `results/metrics.json`: le stesse metriche in formato leggibile da programma;
 - `results/cleaning_report_plant*.json`: i numeri della pulizia dei dati;
 - `results/figures/`: le figure;
-- `results/predictions/`: le predizioni sul test, usate dalla dashboard;
+- `results/predictions/`: le predizioni sul test, usate dalla pagina Esplora;
 - `models/`: il modello finale e la sua scheda (`model_card.json`).
 
 ## Struttura
 
 ```
 pv_fault/
-  config.py          percorsi e soglie
+  config.py          percorsi, soglie, finestre di validazione
   data_cleaning.py   lettura dei CSV, griglia a 15 min, dati mancanti, controlli fisici
   labeling.py        etichette di guasto (confronto tra inverter) e diagnosi d'impianto
-  features.py        feature e target di previsione
-  models.py          gemello digitale, classificatori candidati, sistema completo
+  features.py        feature di previsione, comprese le ricorrenze dei giorni precedenti
+  models.py          gemello digitale, classificatori candidati, calibrazione, sistema completo
   evaluation.py      metriche, soglia, metriche per evento, bootstrap
   pipeline.py        passaggi comuni e split temporale
   plots.py           figure
   recommendations.py cause e controlli per tipo di guasto
-  inference.py       applicazione del modello a nuovi dati (per il caricamento CSV, non ancora nel sito)
+  assistant.py       ipotesi di guasto da una descrizione testuale
+  inference.py       applicazione del modello ai CSV caricati sul sito
 scripts/run_experiments.py
-webapp/              dashboard Flask
-docs/relazione_v1.md metodo e risultati della prima versione
+webapp/
+  app.py             rotte Flask
+  content.py         testi fissi (letteratura, esempi)
+  templates/, static/
+docs/relazione.md    metodo e risultati
 ```
 
 ## Metodo in breve
@@ -56,11 +77,13 @@ docs/relazione_v1.md metodo e risultati della prima versione
 2. Etichette: il dataset non ne ha. Ogni inverter viene confrontato con la mediana degli altri nello
    stesso istante (`r_peer`). Le classi sono NORMALE, SOTTOPRESTAZIONE, INVERTER_FERMO e PERDITA_COMUNICAZIONE.
 3. Gemello digitale: potenza attesa da irraggiamento, temperatura dei moduli e ora.
-4. Classificatore: stima l'insorgenza di un guasto nelle due ore successive. Viene scelto tra
-   regressione logistica, random forest e LightGBM.
-5. Valutazione: 20 giorni di train, 7 di validazione e 7 di test, più i test tra impianti diversi.
+4. Classificatore: stima l'insorgenza di un guasto nelle due ore successive. Gruppi di feature e
+   classificatore (17 candidati tra regressione logistica, random forest, extra trees e LightGBM) sono
+   scelti con due finestre di validazione in avanti; la probabilità è calibrata e la soglia è
+   fissata sulla validazione.
+5. Valutazione: test sugli ultimi 7 giorni e test tra impianti (addestramento su uno, prova sull'altro).
 
-La descrizione completa e i risultati sono in `docs/relazione_v1.md`.
+Dettagli e risultati in `docs/relazione.md`.
 
 ## Deploy
 
@@ -69,6 +92,8 @@ La descrizione completa e i risultati sono in `docs/relazione_v1.md`.
 ```bash
 gunicorn --chdir webapp app:app --bind 0.0.0.0:$PORT
 ```
+
+Chiave e nome del modello linguistico, se servono, vanno aggiunti come variabili d'ambiente nel pannello di Render.
 
 Le versioni in `requirements.txt` sono fissate perché il modello salvato va caricato con le stesse
 versioni di scikit-learn e LightGBM usate per addestrarlo.

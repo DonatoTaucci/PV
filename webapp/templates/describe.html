@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Descrivi un problema{% endblock %}
+{% block content %}
+<h1>Descrivi cosa succede all'impianto</h1>
+<p class="muted">Scrivi i sintomi come li racconteresti a un collega: quale inverter, a che ora, cosa vedi sul display o nello SCADA.
+  Il sistema propone le ipotesi di guasto più probabili e i controlli da fare in campo.</p>
+
+<form class="card" method="post" data-busy>
+  <div class="field">
+    <label for="testo">Descrizione</label>
+    <textarea id="testo" name="testo" required maxlength="4000" placeholder="Es. l'inverter 5 si spegne verso mezzogiorno da tre giorni...">{{ text }}</textarea>
+  </div>
+  <div class="small muted">Esempi:</div>
+  <div class="chips">{% for ex in examples %}<button type="button" class="chip" data-text="{{ ex }}">{{ ex[:60] }}…</button>{% endfor %}</div>
+  {% if llm %}
+  <div class="field"><label for="modo">Modalità</label>
+    <select id="modo" name="modo" style="max-width: 360px">
+      <option value="llm">Modello linguistico (più flessibile)</option>
+      <option value="regole" {{ 'selected' if request.form.get('modo') == 'regole' }}>Solo regole a parole chiave</option>
+    </select></div>
+  {% endif %}
+  <button class="btn primary" type="submit"><span class="spinner"></span>Analizza la descrizione</button>
+  {% if not llm %}<p class="hint">Modalità attiva: regole a parole chiave. Con una chiave API configurata sul server si attiva anche un modello linguistico.</p>{% endif %}
+</form>
+
+{% if result %}
+<h2>Ipotesi <span class="muted small">· {{ result.mode }}</span></h2>
+{% if result.safety %}<div class="notice crit"><strong>Sicurezza.</strong> {{ result.safety }}</div>{% endif %}
+{% if result.summary %}<p>{{ result.summary }}</p>{% endif %}
+{% for h in result.hypotheses %}
+<div class="card hyp">
+  <div>
+    <h3><span class="badge s-{{ h.category }}">{{ h.title }}</span></h3>
+    {% if h.reasoning %}<p>{{ h.reasoning }}</p>{% endif %}
+    {% if h.matched %}<p class="small muted">Riconosciuto nel testo: {% for x in h.matched %}<code>{{ x }}</code> {% endfor %}</p>{% endif %}
+    <p class="small"><strong>Controlli consigliati</strong></p>
+    <ol class="tight small">{% for x in h.actions %}<li>{{ x }}</li>{% endfor %}</ol>
+    {% if h.causes %}<p class="small muted">Cause tipiche: {{ h.causes|join('; ') }}.</p>{% endif %}
+  </div>
+  <div>
+    <div class="small muted">Plausibilità{% if h.confidence_label %}: {{ h.confidence_label }}{% endif %}</div>
+    <div class="meter"><div class="track"><div class="fill" style="width: {{ (h.confidence * 100)|round|int }}%"></div></div>
+      <span>{{ (h.confidence * 100)|round|int }} %</span></div>
+  </div>
+</div>
+{% endfor %}
+{% if result.next_hours %}<div class="card"><h3>Cosa può succedere nelle prossime ore</h3><p>{{ result.next_hours }}</p></div>{% endif %}
+{% if result.missing_info %}<div class="notice info"><strong>Per una diagnosi migliore servirebbe:</strong>
+  <ul class="tight">{% for x in result.missing_info %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+<p class="small muted">Le ipotesi sono un supporto alla diagnosi, non la sostituiscono. Se hai i dati SCADA dell'impianto,
+  <a href="/analizza">caricali</a> per una stima del rischio inverter per inverter.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll(".chip").forEach(function (c) {
+    c.addEventListener("click", function () { var t = document.getElementById("testo"); t.value = c.dataset.text; t.focus(); });
+  });
+</script>
+{% endblock %}

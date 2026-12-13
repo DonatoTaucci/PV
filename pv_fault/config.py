@@ -60,6 +60,14 @@ HORIZON_SLOTS = 8          # prevediamo lo stato più grave nelle prossime 2 ore
 HISTORY_SLOTS_DAY = 96     # finestra storica di 24 h per le feature
 # Split per giorni dentro ciascun impianto: 20 giorni train, 7 validazione, 7 test
 SPLIT_DAYS = {"train": 20, "val": 7, "test": 7}
+# Validazione "in avanti" su due finestre dentro i primi 27 giorni (indici di giorno):
+# addestro su [0, a) e valido su [a, b). La seconda finestra è lo split train/val.
+CV_FOLDS = [(13, 20), (20, 27)]
+# Un gruppo di feature viene aggiunto solo se migliora l'AP media e non la
+# peggiora di più di questa quantità in nessuna finestra.
+FEATURE_TOLERANCE = 0.005
+# Modello usato per confrontare i gruppi di feature
+REFERENCE_MODEL = "extra_trees_leaf20"
 # Budget di allarmi alternativo alla soglia: quota di istanti inverter segnalati
 ALARM_BUDGET = 0.02
 N_BOOTSTRAP = 500

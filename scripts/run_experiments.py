@@ -405,19 +405,24 @@ def main(fast: bool = False):
     (C.MODEL_DIR / "model_card.json").write_text(json.dumps(jsonable(card), indent=2, ensure_ascii=False))
     print(f"[6] modello finale: {ch['twin']} + {ch['clf']} ({time.time() - t0:.0f}s)")
 
-    # 7) figure e report
-    plots.completeness_heatmap(labeled, C.FIG_DIR / "fig1_completezza_dati.png")
-    plots.lag_correlation(reports, C.FIG_DIR / "fig2_sincronizzazione_meteo_generazione.png")
-    plots.peer_ratio_hist(labeled, C.FIG_DIR / "fig3_distribuzione_r_peer.png")
-    plots.pr_curves(store, C.FIG_DIR / "fig4_curve_precision_recall.png")
-    plots.calibration(store, C.FIG_DIR / "fig5_calibrazione.png")
-    plots.confusion_matrices(store, C.FIG_DIR / "fig6_matrici_confusione_cross.png")
-    plots.model_selection(M["selection"], C.FIG_DIR / "fig7_selezione_modelli.png")
-    if "sensitivity" in M:
-        plots.sensitivity(M["sensitivity"], C.FIG_DIR / "fig8_sensibilita.png")
-    plots.example_timeline(pooled[1], pooled[0], C.FIG_DIR / "fig9_esempio_timeline.png",
-                           "etichette (quadrati) e rischio previsto a 2 h, periodo di test")
-    plots.feature_ablation(M["selection"], C.FIG_DIR / "fig10_gruppi_feature.png")
+    # 7) figure (in italiano in results/figures, in inglese in results/figures/en) e report
+    for lang, fig_dir in (("it", C.FIG_DIR), ("en", C.FIG_DIR / "en")):
+        fig_dir.mkdir(parents=True, exist_ok=True)
+        plots.set_language(lang)
+        plots.completeness_heatmap(labeled, fig_dir / "fig1_completezza_dati.png")
+        plots.lag_correlation(reports, fig_dir / "fig2_sincronizzazione_meteo_generazione.png")
+        plots.peer_ratio_hist(labeled, fig_dir / "fig3_distribuzione_r_peer.png")
+        plots.pr_curves(store, fig_dir / "fig4_curve_precision_recall.png")
+        plots.calibration(store, fig_dir / "fig5_calibrazione.png")
+        plots.confusion_matrices(store, fig_dir / "fig6_matrici_confusione_cross.png")
+        plots.model_selection(M["selection"], fig_dir / "fig7_selezione_modelli.png")
+        if "sensitivity" in M:
+            plots.sensitivity(M["sensitivity"], fig_dir / "fig8_sensibilita.png")
+        plots.example_timeline(pooled[1], pooled[0], fig_dir / "fig9_esempio_timeline.png",
+                               plots._("etichette (quadrati) e rischio previsto a 2 h, periodo di test",
+                                       "labels (squares) and predicted 2-h risk, test period"))
+        plots.feature_ablation(M["selection"], fig_dir / "fig10_gruppi_feature.png")
+    plots.set_language("it")
     write_summary(M, card)
     print(f"Fatto in {time.time() - t0:.0f}s. Vedi results/summary.md")
 

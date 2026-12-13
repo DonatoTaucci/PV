@@ -100,7 +100,14 @@ function hline(value, label) {
   };
 }
 
-var CLASS_NAMES = {0: "NORMALE", 1: "SOTTOPRESTAZIONE", 2: "INVERTER_FERMO", 3: "PERDITA_COMUNICAZIONE"};
+// testi dei tooltip nelle due lingue del sito (la lingua è quella di <html lang>)
+var TEXT = {
+  it: {classes: {1: "sottoprestazione", 2: "inverter fermo", 3: "perdita comunicazione"}, ongoing: "guasto in corso",
+       risk: "rischio di guasto entro 2 ore", above: "sopra la soglia d'allarme", nodata: "nessun dato"},
+  en: {classes: {1: "underperformance", 2: "inverter trip", 3: "data loss"}, ongoing: "ongoing fault",
+       risk: "risk of a fault within 2 hours", above: "above the alarm threshold", nodata: "no data"}
+};
+var T = TEXT[document.documentElement.lang] || TEXT.it;
 
 // heatmap inverter x ora: colore = rischio previsto, celle piene = guasto in corso
 function renderHeatmap(el, data) {
@@ -129,11 +136,11 @@ function renderHeatmap(el, data) {
       (function (inv, t, lab, r) {
         c.addEventListener("pointermove", function (ev) {
           var nodes = [line(inv + " · " + t)];
-          if (lab > 0) nodes.push(line(CLASS_NAMES[lab], true), line("guasto in corso"));
+          if (lab > 0) nodes.push(line(T.classes[lab], true), line(T.ongoing));
           else if (r !== null) {
-            nodes.push(line(Math.round(r * 100) + " %", true), line("rischio di guasto entro 2 ore"));
-            if (r >= data.threshold) nodes.push(line("sopra la soglia d'allarme"));
-          } else nodes.push(line("nessun dato"));
+            nodes.push(line(Math.round(r * 100) + " %", true), line(T.risk));
+            if (r >= data.threshold) nodes.push(line(T.above));
+          } else nodes.push(line(T.nodata));
           Tip.show(ev, nodes);
         });
         c.addEventListener("pointerleave", function () { Tip.hide(); });

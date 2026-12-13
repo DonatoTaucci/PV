@@ -60,9 +60,10 @@ nav.main { display: flex; gap: 2px; flex-wrap: wrap; margin-left: auto; }
 nav.main a { padding: 7px 11px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-size: 0.93rem; }
 nav.main a:hover { background: var(--surface-2); color: var(--ink); }
 nav.main a.on { color: var(--ink); background: var(--accent-soft); font-weight: 600; }
-.theme-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 8px;
-  width: 34px; height: 34px; cursor: pointer; display: grid; place-items: center; padding: 0; }
-.theme-btn:hover { color: var(--ink); }
+.theme-btn, .lang-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 8px;
+  width: 34px; height: 34px; cursor: pointer; display: grid; place-items: center; padding: 0; flex: none; }
+.lang-btn { font-size: 0.78rem; font-weight: 700; text-decoration: none; letter-spacing: 0.02em; }
+.theme-btn:hover, .lang-btn:hover { color: var(--ink); }
 
 main { max-width: 1120px; margin: 0 auto; padding: 28px 16px 72px; }
 footer { border-top: 1px solid var(--line); color: var(--ink-2); font-size: 0.85rem; }

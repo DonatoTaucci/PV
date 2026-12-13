@@ -9,6 +9,7 @@ Il modello linguistico per le descrizioni è opzionale: si attiva impostando ANT
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import sys
@@ -23,39 +24,60 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pv_fault import config as C  # noqa: E402
 from pv_fault.assistant import diagnose, llm_available  # noqa: E402
 from pv_fault.inference import UploadError, analyze_scada, load_models, read_upload  # noqa: E402
+from pv_fault.names import class_label, group_label, model_label  # noqa: E402
 from pv_fault.recommendations import recommend  # noqa: E402
 
+import i18n  # noqa: E402
 from content import LITERATURE, SYMPTOM_EXAMPLES, V1_RESULTS  # noqa: E402
+from i18n import t  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 40 * 1024 * 1024
+i18n.init_app(app)
 
 METRICS = json.loads((C.RESULTS_DIR / "metrics.json").read_text())
 CARD = json.loads((C.MODEL_DIR / "model_card.json").read_text())
 REPORTS = {p: json.loads((C.RESULTS_DIR / f"cleaning_report_plant{p}.json").read_text()) for p in C.PLANTS}
 SAMPLE = C.ROOT / "data" / "sample" / "esempio_scada_plant2.csv"
+# cambia quando cambiano CSS o JS, così il browser non usa una copia vecchia
+STATIC = Path(__file__).resolve().parent / "static"
+ASSET_VERSION = hashlib.md5(b"".join((STATIC / f).read_bytes() for f in ("style.css", "app.js"))).hexdigest()[:8]
 
-NAV = [("/", "Panoramica"), ("/analizza", "Analizza dati"), ("/descrivi", "Descrivi un problema"),
-       ("/esplora", "Esplora"), ("/risultati", "Risultati"), ("/metodo", "Metodo")]
+NAV = [("/", {"it": "Panoramica", "en": "Overview"}),
+       ("/analizza", {"it": "Analizza dati", "en": "Analyse data"}),
+       ("/descrivi", {"it": "Descrivi un problema", "en": "Describe a problem"}),
+       ("/esplora", {"it": "Esplora", "en": "Explore"}),
+       ("/risultati", {"it": "Risultati", "en": "Results"}),
+       ("/metodo", {"it": "Metodo", "en": "Method"})]
 
+# chiave -> (nome, file delle predizioni, gruppo di selezione da cui prendere la soglia)
 SCENARIOS = {
-    "pooled": ("Modello P1+P2, ultimi 7 giorni (test)", "pooled_test.csv.gz", "P1+2"),
-    "p1_to_p2": ("Addestrato su P1, applicato a P2", "plant2_cross.csv.gz", "P1"),
-    "p2_to_p1": ("Addestrato su P2, applicato a P1", "plant1_cross.csv.gz", "P2"),
+    "pooled": ({"it": "Modello P1+P2, ultimi 7 giorni (test)", "en": "P1+P2 model, last 7 days (test)"},
+               "pooled_test.csv.gz", "P1+2"),
+    "p1_to_p2": ({"it": "Addestrato su P1, applicato a P2", "en": "Trained on P1, applied to P2"},
+                 "plant2_cross.csv.gz", "P1"),
+    "p2_to_p1": ({"it": "Addestrato su P2, applicato a P1", "en": "Trained on P2, applied to P1"},
+                 "plant1_cross.csv.gz", "P2"),
 }
 _PRED: dict = {}
 
 
 @app.context_processor
 def common():
-    return {"card": CARD, "nav": NAV, "asset_version": CARD["version"]}
+    lang = i18n.current()
+    return {"card": CARD, "nav": NAV, "asset_version": ASSET_VERSION,
+            "cls": lambda c: class_label(c, lang), "group": lambda g: group_label(g, lang),
+            "model": lambda m: model_label(m, lang),
+            # le figure in inglese sono in results/figures/en con lo stesso nome
+            "fig": lambda name: f"/figure/en/{name}" if lang == "en" else f"/figure/{name}"}
 
 
 def scenario_rows():
     """(chiave, nome leggibile, metriche) per ogni scenario di test."""
-    names = {"P1": "Impianto 1", "P2": "Impianto 2", "P1+2": "Impianti 1+2"}
-    rows = [(k, f"{names[k]}, ultimi 7 giorni", v) for k, v in METRICS["in_plant_test"].items()]
+    names = {"P1": t("Impianto 1", "Plant 1"), "P2": t("Impianto 2", "Plant 2"),
+             "P1+2": t("Impianti 1+2", "Plants 1+2")}
+    rows = [(k, names[k] + t(", ultimi 7 giorni", ", last 7 days"), v) for k, v in METRICS["in_plant_test"].items()]
     rows += [(k, k.replace("_to_", " → "), v) for k, v in METRICS["cross_plant"].items()]
     return rows
 
@@ -76,22 +98,25 @@ def analyze():
     try:
         if request.form.get("esempio"):
             files = [SAMPLE.read_bytes()]
-            source = f"dati di esempio ({SAMPLE.name})"
+            source = t("dati di esempio", "sample data") + f" ({SAMPLE.name})"
         else:
             uploads = [f for f in request.files.getlist("files") if f and f.filename]
             if not uploads:
-                raise UploadError("Seleziona uno o due file CSV.")
+                raise UploadError("Seleziona uno o due file CSV.", "Select one or two CSV files.")
             files = [f.read() for f in uploads]
             source = ", ".join(f.filename for f in uploads)
         gen, wea = read_upload(files)
-        result = analyze_scada(gen, wea, name="upload")
+        result = analyze_scada(gen, wea, name="upload", lang=i18n.current())
     except UploadError as e:
-        return render_template("analyze.html", result=None, error=str(e), sample_name=SAMPLE.name), 400
+        return render_template("analyze.html", result=None, error=e.text(i18n.current()),
+                               sample_name=SAMPLE.name), 400
     except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError, KeyError, ValueError) as e:
         app.logger.warning("upload non valido: %s", e)
         return render_template("analyze.html", result=None, sample_name=SAMPLE.name,
-                               error="Il file non è un CSV leggibile con le colonne attese. "
-                                     "Controlla il formato descritto qui sotto."), 400
+                               error=t("Il file non è un CSV leggibile con le colonne attese. "
+                                       "Controlla il formato descritto qui sotto.",
+                                       "The file is not a readable CSV with the expected columns. "
+                                       "Check the format described below.")), 400
     return render_template("analyze.html", result=result, error=None, source=source, sample_name=SAMPLE.name)
 
 
@@ -103,8 +128,9 @@ def sample_csv():
 @app.route("/descrivi", methods=["GET", "POST"])
 def describe():
     text = request.form.get("testo", "").strip() if request.method == "POST" else ""
-    result = diagnose(text[:4000], use_llm=request.form.get("modo") != "regole") if text else None
-    return render_template("describe.html", text=text, result=result, examples=SYMPTOM_EXAMPLES,
+    lang = i18n.current()
+    result = diagnose(text[:4000], use_llm=request.form.get("modo") != "regole", lang=lang) if text else None
+    return render_template("describe.html", text=text, result=result, examples=SYMPTOM_EXAMPLES[lang],
                            llm=llm_available())
 
 
@@ -137,7 +163,7 @@ def explore():
         cls = "INVERTER_FERMO" if r["P_INVERTER_FERMO"] >= r["P_SOTTOPRESTAZIONE"] else "SOTTOPRESTAZIONE"
         alarms.append({"time": r["DATE_TIME"].strftime("%H:%M"), "risk": r["P_ELETTRICO"], "cls": cls,
                        "happened": C.CLASS_NAMES.get(int(r["TARGET"]), "?")})
-    rec = {c: recommend(c) for c in {a["cls"] for a in alarms}}
+    rec = {c: recommend(c, i18n.current()) for c in {a["cls"] for a in alarms}}
     return render_template("explore.html", scenarios=SCENARIOS, key=key, inverters=inverters, inv=inv,
                            days=days, day=day, alarms=alarms, rec=rec, thr=threshold_of(key),
                            n_events=n_events, days_with_events=days_with_events, series=day_series(sub),
@@ -179,20 +205,23 @@ def health():
 
 @app.errorhandler(404)
 def not_found(_):
-    return render_template("message.html", title="Pagina non trovata",
-                           text="L'indirizzo non corrisponde a nessuna pagina del sito."), 404
+    return render_template("message.html", title=t("Pagina non trovata", "Page not found"),
+                           text=t("L'indirizzo non corrisponde a nessuna pagina del sito.",
+                                  "The address does not match any page of the site.")), 404
 
 
 @app.errorhandler(413)
 def too_large(_):
     return render_template("analyze.html", result=None, sample_name=SAMPLE.name,
-                           error="File troppo grande: il limite è 40 MB in totale."), 413
+                           error=t("File troppo grande: il limite è 40 MB in totale.",
+                                   "File too large: the limit is 40 MB in total.")), 413
 
 
 @app.errorhandler(500)
 def server_error(_):
-    return render_template("message.html", title="Errore interno",
-                           text="Qualcosa è andato storto durante l'elaborazione. Riprova o controlla il file."), 500
+    return render_template("message.html", title=t("Errore interno", "Internal error"),
+                           text=t("Qualcosa è andato storto durante l'elaborazione. Riprova o controlla il file.",
+                                  "Something went wrong while processing. Try again or check the file.")), 500
 
 
 # ---------------------------------------------------------------------------

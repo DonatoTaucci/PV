@@ -21,6 +21,10 @@ I CSV originali sono in `data/raw/`.
 | Risultati | metriche di validazione e test, confronto tra impianti, confronto con la prima versione |
 | Metodo | pulizia dei dati, etichette, protocollo, scelta delle metriche, confronto con altri lavori |
 
+Il sito è in italiano e in inglese: la lingua si cambia con il pulsante IT/EN in alto (oppure con
+`?lang=en`) e resta salvata in un cookie. Le figure in inglese sono in `results/figures/en/`; le descrizioni
+dei problemi possono essere scritte in tutte e due le lingue.
+
 La pagina "Descrivi un problema" funziona sempre con regole a parole chiave. Se sul server sono
 impostate le variabili `ANTHROPIC_API_KEY` (la chiave API) e `PV_LLM_MODEL` (il nome del modello, uno
 di quelli elencati nella documentazione dell'API), usa anche un modello linguistico, che restituisce le
@@ -66,7 +70,10 @@ webapp/
   app.py             rotte Flask
   content.py         testi fissi (letteratura, esempi)
   templates/, static/
-docs/relazione.md    metodo e risultati
+docs/
+  relazione.md                  metodo e risultati (versione attuale)
+  relazione_v1.md               relazione della prima versione del modello
+  bozza_risposte_professore.md  prima bozza delle risposte su pulizia, metrica e letteratura (beta)
 ```
 
 ## Metodo in breve

@@ -40,7 +40,14 @@ MAX_ROWS = 400_000
 
 
 class UploadError(ValueError):
-    """Errore nei dati caricati, con un messaggio da mostrare all'utente."""
+    """Errore nei dati caricati, con il messaggio da mostrare all'utente in italiano e in inglese."""
+
+    def __init__(self, it: str, en: str | None = None):
+        super().__init__(it)
+        self.messages = {"it": it, "en": en or it}
+
+    def text(self, lang: str = "it") -> str:
+        return self.messages.get(lang, self.messages["it"])
 
 
 def load_models(path=C.MODEL_DIR / "pv_fault_models.joblib"):
@@ -70,7 +77,9 @@ def _read_csv(raw: bytes) -> pd.DataFrame:
     df = pd.read_csv(io.StringIO(text), sep=sep, decimal="," if sep == ";" else ".")
     if len(df) > MAX_ROWS:
         raise UploadError(f"Il file ha {len(df):,} righe: il limite è {MAX_ROWS:,} "
-                          "(circa 3 mesi di un impianto da 30 inverter).")
+                          "(circa 3 mesi di un impianto da 30 inverter).",
+                          f"The file has {len(df):,} rows: the limit is {MAX_ROWS:,} "
+                          "(about 3 months of a 30-inverter plant).")
     return _normalize_columns(df)
 
 
@@ -78,23 +87,29 @@ def read_upload(files: list[bytes]) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Restituisce (generazione, meteo) da uno o due file CSV."""
     frames = [_read_csv(f) for f in files if f]
     if not frames:
-        raise UploadError("Nessun file caricato.")
+        raise UploadError("Nessun file caricato.", "No file uploaded.")
     gen = next((f for f in frames if {"SOURCE_KEY", "DC_POWER"} <= set(f.columns)), None)
     wea = next((f for f in frames if "IRRADIATION" in f.columns), None)
     if gen is None:
         raise UploadError("Non trovo i dati di generazione: servono almeno le colonne "
-                          "DATE_TIME, SOURCE_KEY (inverter) e DC_POWER.")
+                          "DATE_TIME, SOURCE_KEY (inverter) e DC_POWER.",
+                          "No generation data found: at least the columns DATE_TIME, "
+                          "SOURCE_KEY (inverter) and DC_POWER are needed.")
     if wea is None:
         raise UploadError("Non trovo i dati meteo: serve almeno la colonna IRRADIATION "
-                          "(kW/m²) e, se disponibili, MODULE_TEMPERATURE e AMBIENT_TEMPERATURE.")
+                          "(kW/m²) e, se disponibili, MODULE_TEMPERATURE e AMBIENT_TEMPERATURE.",
+                          "No weather data found: at least the IRRADIATION column (kW/m²) is "
+                          "needed, plus MODULE_TEMPERATURE and AMBIENT_TEMPERATURE if available.")
     for df in (gen, wea):
         if "DATE_TIME" not in df:
-            raise UploadError("Manca la colonna con data e ora (DATE_TIME).")
+            raise UploadError("Manca la colonna con data e ora (DATE_TIME).",
+                              "The date and time column (DATE_TIME) is missing.")
         try:
             df["DATE_TIME"] = parse_datetime(df["DATE_TIME"].astype(str))
         except (ValueError, TypeError):
             raise UploadError("Non riesco a leggere le date: usa il formato AAAA-MM-GG HH:MM "
-                              "oppure GG-MM-AAAA HH:MM.") from None
+                              "oppure GG-MM-AAAA HH:MM.",
+                              "Cannot read the dates: use YYYY-MM-DD HH:MM or DD-MM-YYYY HH:MM.") from None
     gen = gen.copy()
     for c in GEN_COLS:
         if c not in gen:
@@ -109,7 +124,8 @@ def read_upload(files: list[bytes]) -> tuple[pd.DataFrame, pd.DataFrame]:
     gen = gen[GEN_COLS]
     wea = wea[WEATHER_COLS].groupby("DATE_TIME", as_index=False).mean()
     if gen["SOURCE_KEY"].nunique() < 3:
-        raise UploadError("Servono almeno 3 inverter: le etichette si basano sul confronto tra inverter.")
+        raise UploadError("Servono almeno 3 inverter: le etichette si basano sul confronto tra inverter.",
+                          "At least 3 inverters are needed: the labels come from comparing inverters.")
     return gen, wea
 
 
@@ -117,20 +133,23 @@ def _r(x, n=3):
     return None if x is None or pd.isna(x) else round(float(x), n)
 
 
-def analyze_scada(gen: pd.DataFrame, wea: pd.DataFrame, name: str = "upload") -> dict:
+def analyze_scada(gen: pd.DataFrame, wea: pd.DataFrame, name: str = "upload", lang: str = "it") -> dict:
     models = load_models()
     model, twin = models["forecaster"], models["twin"]
     clean_df, rep = clean(gen, wea, name=name)
     k = plant_scale(clean_df)
     k_note = None
     if not np.isfinite(k):
-        k, k_note = models["k_plant_default"], "pochi istanti di sole pieno: uso la scala media dei dati di addestramento"
+        k = models["k_plant_default"]
+        k_note = ("few full-sun slots: using the average scale of the training data" if lang == "en" else
+                  "pochi istanti di sole pieno: uso la scala media dei dati di addestramento")
     df = build_features(label_and_normalize(clean_df, k), twin)
     diag = plant_level_diagnostics(df)
 
     day = df[df["LABEL"] >= 0].copy()
     if day.empty:
-        raise UploadError("Nessun istante diurno nei dati: servono dati con irraggiamento sopra 0,1 kW/m².")
+        raise UploadError("Nessun istante diurno nei dati: servono dati con irraggiamento sopra 0,1 kW/m².",
+                          "No daytime slots in the data: irradiation above 0.1 kW/m² is needed.")
     yhat, proba = predict_hybrid(model, day)
     day["RISK"] = np.where(day["STATE"] == 0, electrical_risk(proba), np.nan)
     day["PRED"] = yhat
@@ -158,7 +177,7 @@ def analyze_scada(gen: pd.DataFrame, wea: pd.DataFrame, name: str = "upload") ->
             "alarms_today": int(today["ALARM"].sum()),
             "max_risk_today": _r(today["RISK"].max()),
             "fault_slots": {C.CLASS_NAMES[c]: int(counts.get(c, 0)) for c in (1, 2, 3)},
-            "recommendation": recommend(pred) if pred != "NORMALE" else None,
+            "recommendation": recommend(pred, lang) if pred != "NORMALE" else None,
         })
     # prima chi è già in guasto, poi per rischio decrescente
     inverters.sort(key=lambda d: (d["state_now"] == "NORMALE", -(d["risk"] or 0)))
@@ -191,15 +210,17 @@ def analyze_scada(gen: pd.DataFrame, wea: pd.DataFrame, name: str = "upload") ->
     plant_alerts = []
     if diag.get("irradiance_sensor_suspect_slots", 0) > 4:
         plant_alerts.append({"category": "SENSORE_METEO", "slots": diag["irradiance_sensor_suspect_slots"],
-                             **recommend("SENSORE_METEO")})
+                             **recommend("SENSORE_METEO", lang)})
     if diag.get("thermal_anomaly_slots", 0) > 4:
         plant_alerts.append({"category": "STRESS_TERMICO", "slots": diag["thermal_anomaly_slots"],
-                             **recommend("STRESS_TERMICO")})
+                             **recommend("STRESS_TERMICO", lang)})
 
     n_days = int(rep["days"])
     notes = []
     if n_days < 7:
-        notes.append(f"I dati coprono {n_days} giorni: le feature di ricorrenza usano fino a 7 giorni "
+        notes.append(f"The data cover {n_days} days: the recurrence features use up to 7 days of "
+                     "history, so with less data the risk is estimated with less information." if lang == "en"
+                     else f"I dati coprono {n_days} giorni: le feature di ricorrenza usano fino a 7 giorni "
                      "di storia, con meno dati il rischio è stimato con meno informazioni.")
     if k_note:
         notes.append(k_note)

@@ -1,104 +1,152 @@
 {% extends "base.html" %}
-{% block title %}Metodo{% endblock %}
+{% block title %}{{ t("Metodo", "Method") }}{% endblock %}
 {% block content %}
-<h1>Metodo</h1>
-<p class="muted">Come sono stati puliti i dati, come sono costruite le etichette, come è stato scelto il modello e perché le metriche
-  sono quelle riportate. Questa pagina risponde in particolare a tre domande: pulizia dei dati, metrica per il test tra impianti,
-  confronto con lavori simili.</p>
-<p class="toc"><a href="#dati">Dati</a><a href="#pulizia">Pulizia</a><a href="#etichette">Etichette</a><a href="#modello">Modello</a>
-  <a href="#protocollo">Protocollo</a><a href="#metriche">Metriche</a><a href="#letteratura">Altri lavori</a><a href="#limiti">Limiti</a></p>
+<h1>{{ t("Metodo", "Method") }}</h1>
+<p class="muted">{% if en %}How the data were cleaned, how the labels are built, how the model was chosen and why the metrics are
+  the ones reported. In particular this page answers three questions: data cleaning, the metric for the cross-plant test, and
+  the comparison with similar work.{% else %}Come sono stati puliti i dati, come sono costruite le etichette, come è stato scelto il
+  modello e perché le metriche sono quelle riportate. Questa pagina risponde in particolare a tre domande: pulizia dei dati, metrica
+  per il test tra impianti, confronto con lavori simili.{% endif %}</p>
+<p class="toc"><a href="#dati">{{ t("Dati", "Data") }}</a><a href="#pulizia">{{ t("Pulizia", "Cleaning") }}</a><a href="#etichette">{{ t("Etichette", "Labels") }}</a>
+  <a href="#modello">{{ t("Modello", "Model") }}</a><a href="#protocollo">{{ t("Protocollo", "Protocol") }}</a><a href="#metriche">{{ t("Metriche", "Metrics") }}</a>
+  <a href="#letteratura">{{ t("Altri lavori", "Related work") }}</a><a href="#limiti">{{ t("Limiti", "Limitations") }}</a></p>
 
-<h2 id="dati">Dati</h2>
-<p>Due impianti in India, 34 giorni (15/05–17/06/2020), 22 inverter ciascuno, un campione ogni 15 minuti. Per ogni impianto ci sono
-  un file di generazione (potenza DC e AC, energia giornaliera e totale per inverter) e un file meteo con un solo sensore
-  (irraggiamento, temperatura ambiente e dei moduli).</p>
+<h2 id="dati">{{ t("Dati", "Data") }}</h2>
+<p>{% if en %}Two plants in India, 34 days (15/05–17/06/2020), 22 inverters each, one sample every 15 minutes. For each plant there
+  is a generation file (DC and AC power, daily and total energy per inverter) and a weather file with a single sensor
+  (irradiation, ambient and module temperature).{% else %}Due impianti in India, 34 giorni (15/05–17/06/2020), 22 inverter ciascuno,
+  un campione ogni 15 minuti. Per ogni impianto ci sono un file di generazione (potenza DC e AC, energia giornaliera e totale per
+  inverter) e un file meteo con un solo sensore (irraggiamento, temperatura ambiente e dei moduli).{% endif %}</p>
 
-<h2 id="pulizia">Pulizia dei dati</h2>
-<p class="muted">I dati vengono portati su una griglia completa di 15 minuti per ogni inverter, così ogni buco diventa visibile invece di sparire.</p>
+<h2 id="pulizia">{{ t("Pulizia dei dati", "Data cleaning") }}</h2>
+<p class="muted">{{ t("I dati vengono portati su una griglia completa di 15 minuti per ogni inverter, così ogni buco diventa visibile invece di sparire.",
+  "The data are put on a complete 15-minute grid for every inverter, so that every gap becomes visible instead of disappearing.") }}</p>
 <div class="card table-wrap"><table>
-<thead><tr><th>Controllo</th><th class="num">Impianto 1</th><th class="num">Impianto 2</th><th>Cosa si fa</th></tr></thead>
+<thead><tr><th>{{ t("Controllo", "Check") }}</th><th class="num">{{ t("Impianto", "Plant") }} 1</th><th class="num">{{ t("Impianto", "Plant") }} 2</th><th>{{ t("Cosa si fa", "What is done") }}</th></tr></thead>
 <tbody>
 {% set r1 = reports[1] %}{% set r2 = reports[2] %}
-<tr><td>Righe di generazione (attese)</td><td class="num">{{ r1.raw_rows_generation }} ({{ r1.expected_generation_rows }})</td>
-  <td class="num">{{ r2.raw_rows_generation }} ({{ r2.expected_generation_rows }})</td><td>griglia completa 34 giorni × 96 istanti × 22 inverter</td></tr>
-<tr><td>Rapporto AC/DC mediano</td><td class="num">{{ r1.median_ac_dc_ratio_raw|round(3) }}</td><td class="num">{{ r2.median_ac_dc_ratio_raw|round(3) }}</td>
-  <td>nell'impianto 1 la DC è registrata ×10: viene moltiplicata per {{ r1.dc_scale_factor_applied }}</td></tr>
-<tr><td>Istanti senza nessun inverter</td><td class="num">{{ r1.slots_missing_generation_all_inverters }}</td><td class="num">{{ r2.slots_missing_generation_all_inverters }}</td>
-  <td>di notte: produzione zero; di giorno: perdita di comunicazione</td></tr>
-<tr><td>Righe mancanti riempite di notte</td><td class="num">{{ r1.generation_rows_filled_night_zero }}</td><td class="num">{{ r2.generation_rows_filled_night_zero }}</td><td>potenza zero</td></tr>
-<tr><td>Righe mancanti di giorno</td><td class="num">{{ r1.generation_rows_comm_loss_daylight }}</td><td class="num">{{ r2.generation_rows_comm_loss_daylight }}</td>
-  <td>classe PERDITA_COMUNICAZIONE, mai interpolate</td></tr>
-<tr><td>…di cui su tutto l'impianto</td><td class="num">{{ r1.generation_rows_comm_loss_plant_wide }}</td><td class="num">{{ r2.generation_rows_comm_loss_plant_wide }}</td><td>problema del datalogger, non del singolo inverter</td></tr>
-<tr><td>Istanti meteo mancanti</td><td class="num">{{ r1.slots_missing_weather }}</td><td class="num">{{ r2.slots_missing_weather }}</td>
-  <td>interpolazione solo per buchi ≤ 1 ora; il resto resta mancante</td></tr>
-<tr><td>Meteo interpolato / lasciato mancante</td><td class="num">{{ r1.weather_slots_imputed_short_gap }} / {{ r1.weather_slots_left_missing }}</td>
-  <td class="num">{{ r2.weather_slots_imputed_short_gap }} / {{ r2.weather_slots_left_missing }}</td><td>gli istanti senza meteo non entrano nelle metriche</td></tr>
-<tr><td>Sfasamento orologi meteo/generazione</td><td class="num">{{ r1.clock_lag_best_slots }}</td><td class="num">{{ r2.clock_lag_best_slots }}</td>
-  <td>correlazione con ritardi da −4 a +4 istanti: nessuno sfasamento</td></tr>
-<tr><td>Diminuzioni di TOTAL_YIELD</td><td class="num">{{ r1.total_yield_decreases }}</td><td class="num">{{ r2.total_yield_decreases }}</td>
-  <td>contatore non affidabile nell'impianto 2: non usato</td></tr>
-<tr><td>k<sub>plant</sub> (kW per kW/m²)</td><td class="num">{{ r1.k_plant_kW_per_kWm2 }}</td><td class="num">{{ r2.k_plant_kW_per_kWm2 }}</td>
-  <td>potenza tipica a pieno sole, per rendere confrontabili impianti diversi</td></tr>
+<tr><td>{{ t("Righe di generazione (attese)", "Generation rows (expected)") }}</td><td class="num">{{ r1.raw_rows_generation }} ({{ r1.expected_generation_rows }})</td>
+  <td class="num">{{ r2.raw_rows_generation }} ({{ r2.expected_generation_rows }})</td><td>{{ t("griglia completa 34 giorni × 96 istanti × 22 inverter", "complete grid of 34 days × 96 slots × 22 inverters") }}</td></tr>
+<tr><td>{{ t("Rapporto AC/DC mediano", "Median AC/DC ratio") }}</td><td class="num">{{ r1.median_ac_dc_ratio_raw|round(3) }}</td><td class="num">{{ r2.median_ac_dc_ratio_raw|round(3) }}</td>
+  <td>{{ t("nell'impianto 1 la DC è registrata ×10: viene moltiplicata per", "in plant 1 DC is recorded ×10: it is multiplied by") }} {{ r1.dc_scale_factor_applied }}</td></tr>
+<tr><td>{{ t("Istanti senza nessun inverter", "Slots with no inverter at all") }}</td><td class="num">{{ r1.slots_missing_generation_all_inverters }}</td><td class="num">{{ r2.slots_missing_generation_all_inverters }}</td>
+  <td>{{ t("di notte: produzione zero; di giorno: perdita di comunicazione", "at night: zero production; by day: communication loss") }}</td></tr>
+<tr><td>{{ t("Righe mancanti riempite di notte", "Missing rows filled at night") }}</td><td class="num">{{ r1.generation_rows_filled_night_zero }}</td><td class="num">{{ r2.generation_rows_filled_night_zero }}</td>
+  <td>{{ t("potenza zero", "zero power") }}</td></tr>
+<tr><td>{{ t("Righe mancanti di giorno", "Missing rows by day") }}</td><td class="num">{{ r1.generation_rows_comm_loss_daylight }}</td><td class="num">{{ r2.generation_rows_comm_loss_daylight }}</td>
+  <td>{{ t("classe PERDITA_COMUNICAZIONE, mai interpolate", "class PERDITA_COMUNICAZIONE (data loss), never interpolated") }}</td></tr>
+<tr><td>{{ t("…di cui su tutto l'impianto", "…of which plant-wide") }}</td><td class="num">{{ r1.generation_rows_comm_loss_plant_wide }}</td><td class="num">{{ r2.generation_rows_comm_loss_plant_wide }}</td>
+  <td>{{ t("problema del datalogger, non del singolo inverter", "a datalogger problem, not of the single inverter") }}</td></tr>
+<tr><td>{{ t("Istanti meteo mancanti", "Missing weather slots") }}</td><td class="num">{{ r1.slots_missing_weather }}</td><td class="num">{{ r2.slots_missing_weather }}</td>
+  <td>{{ t("interpolazione solo per buchi ≤ 1 ora; il resto resta mancante", "interpolation only for gaps ≤ 1 hour; the rest stays missing") }}</td></tr>
+<tr><td>{{ t("Meteo interpolato / lasciato mancante", "Weather interpolated / left missing") }}</td><td class="num">{{ r1.weather_slots_imputed_short_gap }} / {{ r1.weather_slots_left_missing }}</td>
+  <td class="num">{{ r2.weather_slots_imputed_short_gap }} / {{ r2.weather_slots_left_missing }}</td><td>{{ t("gli istanti senza meteo non entrano nelle metriche", "slots without weather are left out of the metrics") }}</td></tr>
+<tr><td>{{ t("Sfasamento orologi meteo/generazione", "Weather/generation clock lag") }}</td><td class="num">{{ r1.clock_lag_best_slots }}</td><td class="num">{{ r2.clock_lag_best_slots }}</td>
+  <td>{{ t("correlazione con ritardi da −4 a +4 istanti: nessuno sfasamento", "correlation with lags from −4 to +4 slots: no lag") }}</td></tr>
+<tr><td>{{ t("Diminuzioni di TOTAL_YIELD", "TOTAL_YIELD decreases") }}</td><td class="num">{{ r1.total_yield_decreases }}</td><td class="num">{{ r2.total_yield_decreases }}</td>
+  <td>{{ t("contatore non affidabile nell'impianto 2: non usato", "counter unreliable in plant 2: not used") }}</td></tr>
+<tr><td>k<sub>plant</sub> (kW {{ t("per", "per") }} kW/m²)</td><td class="num">{{ r1.k_plant_kW_per_kWm2 }}</td><td class="num">{{ r2.k_plant_kW_per_kWm2 }}</td>
+  <td>{{ t("potenza tipica a pieno sole, per rendere confrontabili impianti diversi", "typical power in full sun, to make different plants comparable") }}</td></tr>
 </tbody></table></div>
-<figure><img src="/figure/fig1_completezza_dati.png" alt="Completezza dei dati per inverter e giorno" loading="lazy">
-  <figcaption>Completezza dei dati per inverter e per giorno.</figcaption></figure>
+<figure><img src="{{ fig('fig1_completezza_dati.png') }}" alt="{{ t('Completezza dei dati per inverter e giorno', 'Data completeness per inverter and day') }}" loading="lazy">
+  <figcaption>{{ t("Completezza dei dati per inverter e per giorno.", "Data completeness per inverter and per day.") }}</figcaption></figure>
 
-<h2 id="etichette">Etichette</h2>
-<p>Il dataset non contiene registri di guasto, quindi lo stato di ogni inverter è ricavato dai dati confrontandolo con gli altri
-  inverter dello stesso impianto, che vedono lo stesso sole: r<sub>peer</sub> = potenza AC / mediana della potenza AC degli altri inverter.</p>
+<h2 id="etichette">{{ t("Etichette", "Labels") }}</h2>
+<p>{% if en %}The dataset contains no fault records, so the state of each inverter is derived from the data by comparing it with the
+  other inverters of the same plant, which see the same sun: r<sub>peer</sub> = inverter DC power / median DC power of the other
+  active inverters.{% else %}Il dataset non contiene registri di guasto, quindi lo stato di ogni inverter è ricavato dai dati
+  confrontandolo con gli altri inverter dello stesso impianto, che vedono lo stesso sole: r<sub>peer</sub> = potenza DC
+  dell'inverter / mediana della potenza DC degli altri inverter attivi.{% endif %}</p>
 <div class="grid">
-  <div class="card"><h3>INVERTER_FERMO</h3><p>r<sub>peer</sub> &lt; {{ M.protocol.label_thresholds.trip }} con il sole alto: l'inverter non produce mentre gli altri sì.</p></div>
-  <div class="card"><h3>SOTTOPRESTAZIONE</h3><p>r<sub>peer</sub> &lt; {{ M.protocol.label_thresholds.under }} per almeno un'ora di fila.</p></div>
-  <div class="card"><h3>PERDITA_COMUNICAZIONE</h3><p>riga mancante di giorno: non si sa cosa faccia l'inverter.</p></div>
+  <div class="card"><h3>{{ cls("INVERTER_FERMO")|capitalize }}</h3><p>r<sub>peer</sub> &lt; {{ M.protocol.label_thresholds.trip }}
+    {{ t("per almeno 30 minuti con il sole alto: l'inverter non produce mentre gli altri sì.", "for at least 30 minutes with the sun up: the inverter produces nothing while the others do.") }}</p></div>
+  <div class="card"><h3>{{ cls("SOTTOPRESTAZIONE")|capitalize }}</h3><p>r<sub>peer</sub> &lt; {{ M.protocol.label_thresholds.under }}
+    {{ t("per almeno 45 minuti di fila.", "for at least 45 minutes in a row.") }}</p></div>
+  <div class="card"><h3>{{ cls("PERDITA_COMUNICAZIONE")|capitalize }}</h3><p>{{ t("riga mancante di giorno: non si sa cosa faccia l'inverter.", "row missing by day: what the inverter is doing is unknown.") }}</p></div>
 </div>
 <div class="card table-wrap"><table>
-<thead><tr><th>Istanti diurni</th><th class="num">Normale</th><th class="num">Sottoprestazione</th><th class="num">Fermo</th><th class="num">Perdita comunicazione</th></tr></thead>
-<tbody>{% for p in (1, 2) %}{% set d = reports[p].label_distribution_daylight_slots %}<tr><td>Impianto {{ p }}</td>
+<thead><tr><th>{{ t("Istanti diurni", "Daytime slots") }}</th><th class="num">{{ cls("NORMALE")|capitalize }}</th><th class="num">{{ cls("SOTTOPRESTAZIONE")|capitalize }}</th>
+  <th class="num">{{ cls("INVERTER_FERMO")|capitalize }}</th><th class="num">{{ cls("PERDITA_COMUNICAZIONE")|capitalize }}</th></tr></thead>
+<tbody>{% for p in (1, 2) %}{% set d = reports[p].label_distribution_daylight_slots %}<tr><td>{{ t("Impianto", "Plant") }} {{ p }}</td>
 <td class="num">{{ d.NORMALE }}</td><td class="num">{{ d.SOTTOPRESTAZIONE }}</td><td class="num">{{ d.INVERTER_FERMO }}</td><td class="num">{{ d.PERDITA_COMUNICAZIONE }}</td></tr>{% endfor %}</tbody>
 </table></div>
-<p class="muted">L'impianto 1 ha pochissimi guasti elettrici (69 istanti in 34 giorni), l'impianto 2 molti di più. Questa differenza
-  spiega quasi tutto il comportamento del test tra impianti.</p>
-<figure><img src="/figure/fig3_distribuzione_r_peer.png" alt="Distribuzione di r_peer nei due impianti" loading="lazy"></figure>
+<p class="muted">{{ t("L'impianto 1 ha pochissimi guasti elettrici (69 istanti in 34 giorni), l'impianto 2 molti di più. Questa differenza spiega quasi tutto il comportamento del test tra impianti.",
+  "Plant 1 has very few electrical faults (69 slots in 34 days), plant 2 many more. This difference explains almost all of the behaviour of the cross-plant test.") }}</p>
+<figure><img src="{{ fig('fig3_distribuzione_r_peer.png') }}" alt="{{ t('Distribuzione di r_peer nei due impianti', 'Distribution of r_peer in the two plants') }}" loading="lazy"></figure>
 
-<h2 id="modello">Modello</h2>
+<h2 id="modello">{{ t("Modello", "Model") }}</h2>
 <div class="grid steps">
-  <div class="card"><h3>Gemello digitale</h3><p>Stima la potenza AC attesa dall'irraggiamento e dalla temperatura dei moduli
+  {% if en %}
+  <div class="card"><h3>Digital twin</h3><p>Estimates the expected power from irradiation and module temperature (physical model,
+    LightGBM or hybrid, chosen on validation). The gap between measured and expected power is one of the features.</p></div>
+  <div class="card"><h3>Features</h3><p>{{ card.features|length }} quantities per inverter: r<sub>peer</sub> and its recent history,
+    gap from the twin, temperature, time of day and, if they improve validation, the recurrences of the previous days in the same
+    time window.</p></div>
+  <div class="card"><h3>Classifier</h3><p>Estimates the probability that an inverter working normally now goes into underperformance
+    or trips in the next 2 hours. Calibrated probability (Platt) and threshold chosen on validation.</p></div>
+  <div class="card"><h3>State at 2 hours</h3><p>Inverters that are already faulty are expected to stay in their current state; for the
+    others, an alarm is raised if the risk exceeds the threshold.</p></div>
+  {% else %}
+  <div class="card"><h3>Gemello digitale</h3><p>Stima la potenza attesa dall'irraggiamento e dalla temperatura dei moduli
     (modello fisico, LightGBM o ibrido, scelto sulla validazione). Lo scarto tra potenza misurata e attesa è una delle feature.</p></div>
   <div class="card"><h3>Feature</h3><p>{{ card.features|length }} grandezze per inverter: r<sub>peer</sub>
-    e la sua storia recente, scarto dal gemello, temperatura, ora del giorno e, se migliorano la validazione, le ricorrenze dei giorni precedenti
-    nella stessa fascia oraria.</p></div>
+    e la sua storia recente, scarto dal gemello, temperatura, ora del giorno e, se migliorano la validazione, le ricorrenze dei giorni
+    precedenti nella stessa fascia oraria.</p></div>
   <div class="card"><h3>Classificatore</h3><p>Stima la probabilità che un inverter oggi normale vada in sottoprestazione o in fermo nelle
     prossime 2 ore. Probabilità calibrata (Platt) e soglia scelta sulla validazione.</p></div>
   <div class="card"><h3>Stato a 2 ore</h3><p>Per gli inverter già in guasto si prevede che restino nello stato attuale; per gli altri,
     allarme se il rischio supera la soglia.</p></div>
+  {% endif %}
 </div>
 
-<h2 id="protocollo">Protocollo di addestramento, validazione e test</h2>
-<p>Gli istanti vicini sono quasi identici, quindi una divisione casuale metterebbe lo stesso guasto in addestramento e in test.
-  La divisione è quindi sempre per giorni, in ordine di tempo.</p>
+<h2 id="protocollo">{{ t("Protocollo di addestramento, validazione e test", "Training, validation and test protocol") }}</h2>
+<p>{{ t("Gli istanti vicini sono quasi identici, quindi una divisione casuale metterebbe lo stesso guasto in addestramento e in test. La divisione è quindi sempre per giorni, in ordine di tempo.",
+  "Nearby slots are almost identical, so a random split would put the same fault in both training and test. The split is therefore always by days, in time order.") }}</p>
 <div class="card table-wrap"><table>
-<thead><tr><th>Fase</th><th>Addestramento</th><th>Validazione</th><th>A cosa serve</th></tr></thead>
+<thead><tr><th>{{ t("Fase", "Phase") }}</th><th>{{ t("Addestramento", "Training") }}</th><th>{{ t("Validazione", "Validation") }}</th><th>{{ t("A cosa serve", "Purpose") }}</th></tr></thead>
 <tbody>
-{% for f in M.protocol.cv_folds %}<tr><td>Validazione, blocco {{ loop.index }}</td><td>{{ f.train[0] }} → {{ f.train[1] }}</td><td>{{ f.val[0] }} → {{ f.val[1] }}</td>
-  <td>scelta di gemello, feature, classificatore, calibrazione e soglia</td></tr>{% endfor %}
+{% for f in M.protocol.cv_folds %}<tr><td>{{ t("Validazione, blocco", "Validation, window") }} {{ loop.index }}</td><td>{{ f.train[0] }} → {{ f.train[1] }}</td><td>{{ f.val[0] }} → {{ f.val[1] }}</td>
+  <td>{{ t("scelta di gemello, feature, classificatore, calibrazione e soglia", "choice of twin, features, classifier, calibration and threshold") }}</td></tr>{% endfor %}
 {% set s = M.protocol.splits['1'] %}
-<tr><td><strong>Test</strong></td><td>{{ s.train[0] }} → {{ s.val[1] }}</td><td>test {{ s.test[0] }} → {{ s.test[1] }}</td><td>numeri riportati, usati una sola volta</td></tr>
+<tr><td><strong>Test</strong></td><td>{{ s.train[0] }} → {{ s.val[1] }}</td><td>test {{ s.test[0] }} → {{ s.test[1] }}</td><td>{{ t("numeri riportati, usati una sola volta", "reported numbers, used only once") }}</td></tr>
 </tbody></table></div>
-<p class="muted">Un gruppo di feature viene tenuto solo se migliora l'AUC-PR media sui due blocchi senza peggiorare nessun blocco di più di
-  {{ M.protocol.feature_tolerance }}: una feature che aiuta solo in una settimana non viene accettata.</p>
-<h3>Test tra impianti</h3>
-<p>Il modello viene addestrato e scelto solo su un impianto (stesso protocollo) e applicato a tutti i 34 giorni dell'altro, senza
-  ritoccare né il modello né la soglia. L'unica informazione presa dall'impianto nuovo è k<sub>plant</sub>, che si calcola dai dati
-  senza etichette. La metrica è la stessa del test nello stesso impianto, ma va sempre letta insieme alla prevalenza dell'impianto di
-  destinazione: un'AUC-PR di 0.2 vale molto se i positivi sono lo 0.5 % e poco se sono il 15 %.</p>
+<p class="muted">{% if en %}A feature group is kept only if it improves the mean AUC-PR over the two windows without lowering any
+  window by more than {{ M.protocol.feature_tolerance }}: a feature that only helps in one week is not accepted.{% else %}Un gruppo
+  di feature viene tenuto solo se migliora l'AUC-PR media sui due blocchi senza peggiorare nessun blocco di più di
+  {{ M.protocol.feature_tolerance }}: una feature che aiuta solo in una settimana non viene accettata.{% endif %}</p>
+<h3>{{ t("Test tra impianti", "Cross-plant test") }}</h3>
+<p>{% if en %}The model is trained and chosen on one plant only (same protocol) and applied to all 34 days of the other, without
+  touching either the model or the threshold. The only information taken from the new plant is k<sub>plant</sub>, which is computed
+  from the data without labels. The metric is the same as in the within-plant test, but it must always be read together with the
+  prevalence of the target plant: an AUC-PR of 0.2 is worth a lot if positives are 0.5 % and little if they are 15 %.{% else %}Il
+  modello viene addestrato e scelto solo su un impianto (stesso protocollo) e applicato a tutti i 34 giorni dell'altro, senza ritoccare
+  né il modello né la soglia. L'unica informazione presa dall'impianto nuovo è k<sub>plant</sub>, che si calcola dai dati senza
+  etichette. La metrica è la stessa del test nello stesso impianto, ma va sempre letta insieme alla prevalenza dell'impianto di
+  destinazione: un'AUC-PR di 0.2 vale molto se i positivi sono lo 0.5 % e poco se sono il 15 %.{% endif %}</p>
 
-<h2 id="metriche">Perché queste metriche</h2>
+<h2 id="metriche">{{ t("Perché queste metriche", "Why these metrics") }}</h2>
+{% set o = final.onset_electrical %}
 <div class="grid two">
-  <div class="card"><h3>Non l'accuratezza</h3><p>Il {{ ((1 - final.onset_electrical.prevalence) * 100)|round(1) }} % degli istanti di test
+  {% if en %}
+  <div class="card"><h3>Not accuracy</h3><p>{{ ((1 - o.prevalence) * 100)|round(1) }} % of the test slots do not precede any fault:
+    a model that always answers "normal" already has a very high accuracy and is useless.</p></div>
+  <div class="card"><h3>AUC-PR with the prevalence</h3><p>Measures how well the risk ranks the slots at risk, without depending on a
+    threshold. A random alarm scores the prevalence, so the lift (AUC-PR / prevalence) is reported too: {{ o.AP }} against
+    {{ o.prevalence }}, i.e. ×{{ o.lift_AP_over_prevalence }} on the P1+2 test.</p></div>
+  <div class="card"><h3>Anticipated events and false alarms</h3><p>What matters to whoever runs the plant: how many faults had an
+    alarm in the 2 hours before, how early, and how many empty alarms per inverter per day.</p></div>
+  <div class="card"><h3>Intervals by days</h3><p>The confidence intervals resample whole days ({{ M.protocol.n_bootstrap }} times),
+    because faults on the same day are correlated. With 7 test days the intervals are wide, and it is right that this shows.</p></div>
+  <div class="card"><h3>Comparison with persistence</h3><p>For the state at 2 hours the baseline is "stays as it is now", measured
+    with macro-F1 and MCC: it is hard to beat when faults last for hours.</p></div>
+  <div class="card"><h3>Simple rule</h3><p>1 − mean r<sub>peer</sub> over the last hour used directly as the risk. If the model does
+    not beat it, learning is not adding anything.</p></div>
+  {% else %}
+  <div class="card"><h3>Non l'accuratezza</h3><p>Il {{ ((1 - o.prevalence) * 100)|round(1) }} % degli istanti di test
     non precede nessun guasto: un modello che risponde sempre "normale" ha già un'accuratezza altissima e non serve a niente.</p></div>
   <div class="card"><h3>AUC-PR con la prevalenza</h3><p>Misura quanto il rischio ordina bene gli istanti a rischio, senza dipendere da una soglia.
-    Il valore di un allarme casuale è la prevalenza, quindi si riporta anche il lift (AUC-PR / prevalenza): {{ final.onset_electrical.AP }}
-    contro {{ final.onset_electrical.prevalence }}, cioè ×{{ final.onset_electrical.lift_AP_over_prevalence }} sul test P1+2.</p></div>
+    Il valore di un allarme casuale è la prevalenza, quindi si riporta anche il lift (AUC-PR / prevalenza): {{ o.AP }}
+    contro {{ o.prevalence }}, cioè ×{{ o.lift_AP_over_prevalence }} sul test P1+2.</p></div>
   <div class="card"><h3>Eventi anticipati e falsi allarmi</h3><p>Quello che interessa a chi gestisce l'impianto: quanti guasti hanno avuto un
     allarme nelle 2 ore prima, con quanto anticipo e quanti allarmi a vuoto per inverter al giorno.</p></div>
   <div class="card"><h3>Intervalli per giorni</h3><p>Gli intervalli di confidenza ricampionano giorni interi ({{ M.protocol.n_bootstrap }} volte),
@@ -107,27 +155,39 @@
     e MCC: è un riferimento difficile da battere quando i guasti durano ore.</p></div>
   <div class="card"><h3>Regola semplice</h3><p>1 − r<sub>peer</sub> medio dell'ultima ora usato direttamente come rischio. Se il modello non la
     supera, l'apprendimento non sta aggiungendo niente.</p></div>
+  {% endif %}
 </div>
 
-<h2 id="letteratura">Confronto con altri lavori</h2>
-<p class="muted">I numeri non sono direttamente confrontabili: cambiano compito (rilevare un guasto in corso o prevederlo), divisione dei dati
-  e metrica. La tabella serve a mettere in fila queste differenze.</p>
+<h2 id="letteratura">{{ t("Confronto con altri lavori", "Comparison with related work") }}</h2>
+<p class="muted">{{ t("I numeri non sono direttamente confrontabili: cambiano compito (rilevare un guasto in corso o prevederlo), divisione dei dati e metrica. La tabella serve a mettere in fila queste differenze.",
+  "The numbers are not directly comparable: the task (detecting an ongoing fault or forecasting it), the data split and the metric all change. The table lines up these differences.") }}</p>
 <div class="card table-wrap"><table>
-<thead><tr><th>Lavoro</th><th>Compito</th><th>Risultato dichiarato</th><th>Differenza rispetto a questo lavoro</th></tr></thead>
-<tbody>{% for l in literature %}<tr><td>{{ l.work }}</td><td>{{ l.task }}</td><td>{{ l.result }}</td><td>{{ l.difference }}</td></tr>{% endfor %}
-<tr><td><strong>Questo lavoro</strong></td><td>previsione a 2 ore di fermo e sottoprestazione per inverter, test su giorni successivi e sull'altro impianto</td>
-  <td>AUC-PR {{ final.onset_electrical.AP }} (prevalenza {{ final.onset_electrical.prevalence }}); P1 → P2 {{ cross.P1_to_P2.onset_electrical.AP }};
-  {{ final.events_at_validation_threshold.events_anticipated }}/{{ final.events_at_validation_threshold.n_events }} eventi anticipati</td>
-  <td>etichette ricavate dai dati, nessun registro di manutenzione</td></tr>
+<thead><tr><th>{{ t("Lavoro", "Work") }}</th><th>{{ t("Compito", "Task") }}</th><th>{{ t("Risultato dichiarato", "Reported result") }}</th><th>{{ t("Differenza rispetto a questo lavoro", "Difference from this work") }}</th></tr></thead>
+<tbody>{% for l in literature %}<tr><td>{{ tr(l.work) }}</td><td>{{ tr(l.task) }}</td><td>{{ tr(l.result) }}</td><td>{{ tr(l.difference) }}</td></tr>{% endfor %}
+<tr><td><strong>{{ t("Questo lavoro", "This work") }}</strong></td>
+  <td>{{ t("previsione a 2 ore di fermo e sottoprestazione per inverter, test su giorni successivi e sull'altro impianto",
+    "2-hour forecast of trips and underperformance per inverter, tested on later days and on the other plant") }}</td>
+  <td>AUC-PR {{ o.AP }} ({{ t("prevalenza", "prevalence") }} {{ o.prevalence }}); P1 → P2 {{ cross.P1_to_P2.onset_electrical.AP }};
+  {{ final.events_at_validation_threshold.events_anticipated }}/{{ final.events_at_validation_threshold.n_events }} {{ t("eventi anticipati", "events anticipated") }}</td>
+  <td>{{ t("etichette ricavate dai dati, nessun registro di manutenzione", "labels derived from the data, no maintenance log") }}</td></tr>
 </tbody></table></div>
 
-<h2 id="limiti">Limiti</h2>
+<h2 id="limiti">{{ t("Limiti", "Limitations") }}</h2>
 <ul class="tight">
+  {% if en %}
+  <li>The labels are derived from the data: without maintenance logs there is no way to know whether a stop was a fault, maintenance or grid curtailment.</li>
+  <li>34 days, 7 of them for testing: the confidence intervals are wide and a single day with many faults weighs a lot.</li>
+  <li>The test period is the same as in the first version and was looked at during development: the comparison between the two versions is indicative.</li>
+  <li>On the state at 2 hours the system stays below persistence: the alarms are useful as a warning, not as a forecast of the state.</li>
+  <li>From plant 2 to plant 1 the model works poorly: plant 1 has almost no electrical faults.</li>
+  <li>One weather sensor per plant: local shading and soiling of a single inverter cannot be told apart from a fault.</li>
+  {% else %}
   <li>Le etichette sono ricavate dai dati: senza registri di manutenzione non si può sapere se un fermo era un guasto, una manutenzione o una limitazione di rete.</li>
   <li>34 giorni e 7 di test: gli intervalli di confidenza sono larghi e un singolo giorno con molti guasti pesa molto.</li>
   <li>Il periodo di test è lo stesso della prima versione ed è stato guardato durante lo sviluppo: il confronto tra le due versioni è indicativo.</li>
   <li>Sullo stato a 2 ore il sistema resta sotto la persistenza: gli allarmi sono utili come avviso, non come previsione dello stato.</li>
   <li>Dall'impianto 2 all'impianto 1 il modello funziona poco: nell'impianto 1 i guasti elettrici sono quasi assenti.</li>
   <li>Un solo sensore meteo per impianto: ombreggiamenti locali e sporcamento di un singolo inverter non sono distinguibili da un guasto.</li>
+  {% endif %}
 </ul>
 {% endblock %}

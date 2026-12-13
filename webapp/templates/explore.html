@@ -1,46 +1,47 @@
 {% extends "base.html" %}
-{% block title %}Esplora le predizioni{% endblock %}
+{% block title %}{{ t("Esplora le predizioni", "Explore the predictions") }}{% endblock %}
 {% block head %}<script src="/static/chart.umd.js?v=4.4.1"></script>{% endblock %}
 {% block content %}
-<h1>Esplora le predizioni</h1>
-<p class="muted">Predizioni del modello su dati mai usati per addestrarlo. Scegli un inverter e un giorno e confronta il rischio
-  previsto con quello che è successo davvero.</p>
+<h1>{{ t("Esplora le predizioni", "Explore the predictions") }}</h1>
+<p class="muted">{{ t("Predizioni del modello su dati mai usati per addestrarlo. Scegli un inverter e un giorno e confronta il rischio previsto con quello che è successo davvero.",
+  "Model predictions on data never used to train it. Pick an inverter and a day and compare the predicted risk with what actually happened.") }}</p>
 
 <form class="card controls" method="get" action="/esplora" id="pick">
-  <div class="field"><label for="scenario">Scenario</label>
-    <select id="scenario" name="scenario">{% for k, (t, _, _) in scenarios.items() %}<option value="{{ k }}" {{ 'selected' if k == key }}>{{ t }}</option>{% endfor %}</select></div>
-  <div class="field"><label for="inverter">Inverter <span class="muted small">(n. guasti iniziati)</span></label>
+  <div class="field"><label for="scenario">{{ t("Scenario", "Scenario") }}</label>
+    <select id="scenario" name="scenario">{% for k, sc in scenarios.items() %}<option value="{{ k }}" {{ 'selected' if k == key }}>{{ tr(sc[0]) }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="inverter">Inverter <span class="muted small">({{ t("n. guasti iniziati", "no. of faults started") }})</span></label>
     <select id="inverter" name="inverter">{% for i in inverters %}<option value="{{ i }}" {{ 'selected' if i == inv }}>{{ i }} ({{ n_events.get(i, 0) }})</option>{% endfor %}</select></div>
-  <div class="field"><label for="giorno">Giorno <span class="muted small">(● = inizia un guasto)</span></label>
+  <div class="field"><label for="giorno">{{ t("Giorno", "Day") }} <span class="muted small">(● = {{ t("inizia un guasto", "a fault starts") }})</span></label>
     <select id="giorno" name="giorno">{% for d in days %}<option value="{{ d }}" {{ 'selected' if d == day }}>{{ d }}{{ ' ●' if d in days_with_events }}</option>{% endfor %}</select></div>
 </form>
 
 <div class="card">
-  <h3>Produzione rispetto agli altri inverter</h3>
+  <h3>{{ t("Produzione rispetto agli altri inverter", "Output compared with the other inverters") }}</h3>
   <div class="legend">
-    <span><i style="background: var(--series-1)"></i>r<sub>peer</sub> (1 = come la mediana degli altri)</span>
-    <span><i class="sq" style="background: var(--warning)"></i>sottoprestazione</span>
-    <span><i class="sq" style="background: var(--critical)"></i>fermo</span>
-    <span><i class="sq" style="background: var(--neutral)"></i>dati mancanti</span>
+    <span><i style="background: var(--series-1)"></i>r<sub>peer</sub> ({{ t("1 = come la mediana degli altri", "1 = same as the median of the others") }})</span>
+    <span><i class="sq" style="background: var(--warning)"></i>{{ cls("SOTTOPRESTAZIONE") }}</span>
+    <span><i class="sq" style="background: var(--critical)"></i>{{ cls("INVERTER_FERMO") }}</span>
+    <span><i class="sq" style="background: var(--neutral)"></i>{{ t("dati mancanti", "missing data") }}</span>
   </div>
   <div class="chart-box short"><canvas id="c1"></canvas></div>
-  <h3 style="margin-top: 18px">Rischio previsto di guasto entro 2 ore</h3>
-  <div class="legend"><span><i style="background: var(--series-2)"></i>rischio (solo quando l'inverter funziona)</span>
-    <span><i class="sq" style="background: var(--series-2); border-radius: 50%"></i>allarme</span></div>
+  <h3 style="margin-top: 18px">{{ t("Rischio previsto di guasto entro 2 ore", "Predicted risk of a fault within 2 hours") }}</h3>
+  <div class="legend"><span><i style="background: var(--series-2)"></i>{{ t("rischio (solo quando l'inverter funziona)", "risk (only while the inverter is working)") }}</span>
+    <span><i class="sq" style="background: var(--series-2); border-radius: 50%"></i>{{ t("allarme", "alarm") }}</span></div>
   <div class="chart-box short"><canvas id="c2"></canvas></div>
 </div>
 
-<h2>Allarmi del giorno</h2>
-{% if not alarms %}<p class="muted">Nessun allarme in questa giornata (soglia {{ (thr * 100)|round|int }} %).</p>{% else %}
+<h2>{{ t("Allarmi del giorno", "Alarms of the day") }}</h2>
+{% if not alarms %}<p class="muted">{{ t("Nessun allarme in questa giornata", "No alarms on this day") }} ({{ t("soglia", "threshold") }} {{ (thr * 100)|round|int }} %).</p>{% else %}
 <div class="card table-wrap"><table>
-<thead><tr><th>Ora</th><th class="num">Rischio</th><th>Guasto previsto</th><th>Cosa è successo nelle 2 ore successive</th></tr></thead>
+<thead><tr><th>{{ t("Ora", "Time") }}</th><th class="num">{{ t("Rischio", "Risk") }}</th><th>{{ t("Guasto previsto", "Predicted fault") }}</th>
+  <th>{{ t("Cosa è successo nelle 2 ore successive", "What happened in the following 2 hours") }}</th></tr></thead>
 <tbody>{% for a in alarms %}<tr><td>{{ a.time }}</td><td class="num">{{ (a.risk * 100)|round|int }} %</td>
-<td><span class="badge s-{{ a.cls }}">{{ a.cls|replace('_', ' ')|lower }}</span></td>
-<td><span class="badge s-{{ a.happened }}">{{ a.happened|replace('_', ' ')|lower }}</span></td></tr>{% endfor %}</tbody>
+<td><span class="badge s-{{ a.cls }}">{{ cls(a.cls) }}</span></td>
+<td><span class="badge s-{{ a.happened }}">{{ cls(a.happened) }}</span></td></tr>{% endfor %}</tbody>
 </table></div>
 <div class="grid two">{% for c, r in rec.items() %}
-<div class="card"><h3>{{ r.title }}: cosa controllare</h3>
-<p class="small muted">Cause tipiche: {{ r.causes|join('; ') }}.</p>
+<div class="card"><h3>{{ r.title }}: {{ t("cosa controllare", "what to check") }}</h3>
+<p class="small muted">{{ t("Cause tipiche", "Typical causes") }}: {{ r.causes|join('; ') }}.</p>
 <ul class="tight small">{% for x in r.actions %}<li>{{ x }}</li>{% endfor %}</ul></div>
 {% endfor %}</div>{% endif %}
 {% endblock %}
@@ -58,6 +59,10 @@
   });
   var S = JSON.parse(document.getElementById("series").textContent);
   var THR = {{ thr }};
+  var L = {{ {"names": {0: cls("NORMALE"), 1: cls("SOTTOPRESTAZIONE"), 2: cls("INVERTER_FERMO"), 3: t("dati mancanti", "missing data")},
+              "state": t("stato", "state"), "under": t("soglia sottoprestazione", "underperformance threshold"),
+              "risk": t("rischio", "risk"), "alarm": t("allarme", "alarm"), "faulty": t("inverter già in guasto", "inverter already faulty"),
+              "thr": t("soglia", "threshold")}|tojson }};
   var charts = [];
   function draw() {
     chartDefaults();
@@ -65,36 +70,35 @@
     var colors = {1: cssVar("--warning"), 2: cssVar("--critical"), 3: cssVar("--neutral")};
     var labelPts = S.label.map(function (l) { return l > 0 ? -0.08 : null; });
     var labelCol = S.label.map(function (l) { return colors[l] || "transparent"; });
-    var names = {0: "normale", 1: "sottoprestazione", 2: "fermo", 3: "dati mancanti"};
     var common = {interaction: {mode: "index", intersect: false},
       scales: {x: {ticks: {maxTicksLimit: 10}, grid: {display: false}}}};
     charts.push(new Chart(document.getElementById("c1"), {
       type: "line",
       data: {labels: S.times, datasets: [
         {label: "r_peer", data: S.r_peer, borderColor: cssVar("--series-1")},
-        {label: "stato", data: labelPts, showLine: false, pointRadius: 5, pointStyle: "rect",
+        {label: L.state, data: labelPts, showLine: false, pointRadius: 5, pointStyle: "rect",
          pointBackgroundColor: labelCol, pointBorderWidth: 0}
       ]},
       options: Object.assign({}, common, {
         scales: {x: common.scales.x, y: {min: -0.15, max: 1.6, title: {display: true, text: "r_peer"}}},
         plugins: {tooltip: {filter: function (i) { return i.datasetIndex === 0; },
           callbacks: {label: function (c) { return " " + (c.parsed.y === null ? "—" : c.parsed.y.toFixed(2)) + "  r_peer"; },
-                      afterBody: function (it) { return "stato: " + names[S.label[it[0].dataIndex]]; }}}}}),
-      plugins: [crosshair, hline({{ under }}, "soglia sottoprestazione")]
+                      afterBody: function (it) { return L.state + ": " + L.names[S.label[it[0].dataIndex]]; }}}}}),
+      plugins: [crosshair, hline({{ under }}, L.under)]
     }));
     var alarmPts = S.risk.map(function (r, i) { return S.alarm[i] ? r : null; });
     charts.push(new Chart(document.getElementById("c2"), {
       type: "line",
       data: {labels: S.times, datasets: [
-        {label: "rischio", data: S.risk, borderColor: cssVar("--series-2"), spanGaps: false},
-        {label: "allarme", data: alarmPts, showLine: false, pointRadius: 5, pointBackgroundColor: cssVar("--series-2"),
+        {label: L.risk, data: S.risk, borderColor: cssVar("--series-2"), spanGaps: false},
+        {label: L.alarm, data: alarmPts, showLine: false, pointRadius: 5, pointBackgroundColor: cssVar("--series-2"),
          pointBorderColor: cssVar("--surface"), pointBorderWidth: 2}
       ]},
       options: Object.assign({}, common, {
         scales: {x: common.scales.x, y: {min: 0, suggestedMax: 0.5, max: 1, ticks: {callback: function (v) { return Math.round(v * 100) + " %"; }}}},
         plugins: {tooltip: {filter: function (i) { return i.datasetIndex === 0; },
-          callbacks: {label: function (c) { return c.parsed.y === null ? " inverter già in guasto" : " " + Math.round(c.parsed.y * 100) + " %  rischio"; }}}}}),
-      plugins: [crosshair, hline(THR, "soglia " + Math.round(THR * 100) + " %")]
+          callbacks: {label: function (c) { return c.parsed.y === null ? " " + L.faulty : " " + Math.round(c.parsed.y * 100) + " %  " + L.risk; }}}}}),
+      plugins: [crosshair, hline(THR, L.thr + " " + Math.round(THR * 100) + " %")]
     }));
   }
   draw();

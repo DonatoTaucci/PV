@@ -1,54 +1,59 @@
 {% extends "base.html" %}
-{% block title %}Descrivi un problema{% endblock %}
+{% block title %}{{ t("Descrivi un problema", "Describe a problem") }}{% endblock %}
 {% block content %}
-<h1>Descrivi cosa succede all'impianto</h1>
-<p class="muted">Scrivi i sintomi come li racconteresti a un collega: quale inverter, a che ora, cosa vedi sul display o nello SCADA.
-  Il sistema propone le ipotesi di guasto più probabili e i controlli da fare in campo.</p>
+<h1>{{ t("Descrivi cosa succede all'impianto", "Describe what is happening at the plant") }}</h1>
+<p class="muted">{% if en %}Write the symptoms as you would tell a colleague: which inverter, at what time, what you see on the
+  display or in the SCADA. The system suggests the most likely faults and the checks to do on site.{% else %}Scrivi i sintomi
+  come li racconteresti a un collega: quale inverter, a che ora, cosa vedi sul display o nello SCADA. Il sistema propone le
+  ipotesi di guasto più probabili e i controlli da fare in campo.{% endif %}</p>
 
 <form class="card" method="post" data-busy>
   <div class="field">
-    <label for="testo">Descrizione</label>
-    <textarea id="testo" name="testo" required maxlength="4000" placeholder="Es. l'inverter 5 si spegne verso mezzogiorno da tre giorni...">{{ text }}</textarea>
+    <label for="testo">{{ t("Descrizione", "Description") }}</label>
+    <textarea id="testo" name="testo" required maxlength="4000" placeholder="{{ t('Es. l\'inverter 5 si spegne verso mezzogiorno da tre giorni...', 'E.g. inverter 5 has been shutting down around noon for three days...') }}">{{ text }}</textarea>
   </div>
-  <div class="small muted">Esempi:</div>
+  <div class="small muted">{{ t("Esempi:", "Examples:") }}</div>
   <div class="chips">{% for ex in examples %}<button type="button" class="chip" data-text="{{ ex }}">{{ ex[:60] }}…</button>{% endfor %}</div>
   {% if llm %}
-  <div class="field"><label for="modo">Modalità</label>
+  <div class="field"><label for="modo">{{ t("Modalità", "Mode") }}</label>
     <select id="modo" name="modo" style="max-width: 360px">
-      <option value="llm">Modello linguistico (più flessibile)</option>
-      <option value="regole" {{ 'selected' if request.form.get('modo') == 'regole' }}>Solo regole a parole chiave</option>
+      <option value="llm">{{ t("Modello linguistico (più flessibile)", "Language model (more flexible)") }}</option>
+      <option value="regole" {{ 'selected' if request.form.get('modo') == 'regole' }}>{{ t("Solo regole a parole chiave", "Keyword rules only") }}</option>
     </select></div>
   {% endif %}
-  <button class="btn primary" type="submit"><span class="spinner"></span>Analizza la descrizione</button>
-  {% if not llm %}<p class="hint">Modalità attiva: regole a parole chiave. Con una chiave API configurata sul server si attiva anche un modello linguistico.</p>{% endif %}
+  <button class="btn primary" type="submit"><span class="spinner"></span>{{ t("Analizza la descrizione", "Analyse the description") }}</button>
+  {% if not llm %}<p class="hint">{{ t("Modalità attiva: regole a parole chiave. Con una chiave API configurata sul server si attiva anche un modello linguistico.",
+    "Active mode: keyword rules. With an API key configured on the server a language model is used as well.") }}</p>{% endif %}
 </form>
 
 {% if result %}
-<h2>Ipotesi <span class="muted small">· {{ result.mode }}</span></h2>
-{% if result.safety %}<div class="notice crit"><strong>Sicurezza.</strong> {{ result.safety }}</div>{% endif %}
+{% set conf = {"alta": t("alta", "high"), "media": t("media", "medium"), "bassa": t("bassa", "low")} %}
+<h2>{{ t("Ipotesi", "Hypotheses") }} <span class="muted small">· {{ t("modello linguistico", "language model") if result.mode == "llm" else t("regole", "rules") }}</span></h2>
+{% if result.safety %}<div class="notice crit"><strong>{{ t("Sicurezza.", "Safety.") }}</strong> {{ result.safety }}</div>{% endif %}
 {% if result.summary %}<p>{{ result.summary }}</p>{% endif %}
 {% for h in result.hypotheses %}
 <div class="card hyp">
   <div>
     <h3><span class="badge s-{{ h.category }}">{{ h.title }}</span></h3>
     {% if h.reasoning %}<p>{{ h.reasoning }}</p>{% endif %}
-    {% if h.matched %}<p class="small muted">Riconosciuto nel testo: {% for x in h.matched %}<code>{{ x }}</code> {% endfor %}</p>{% endif %}
-    <p class="small"><strong>Controlli consigliati</strong></p>
+    {% if h.matched %}<p class="small muted">{{ t("Riconosciuto nel testo:", "Recognised in the text:") }} {% for x in h.matched %}<code>{{ x }}</code> {% endfor %}</p>{% endif %}
+    <p class="small"><strong>{{ t("Controlli consigliati", "Recommended checks") }}</strong></p>
     <ol class="tight small">{% for x in h.actions %}<li>{{ x }}</li>{% endfor %}</ol>
-    {% if h.causes %}<p class="small muted">Cause tipiche: {{ h.causes|join('; ') }}.</p>{% endif %}
+    {% if h.causes %}<p class="small muted">{{ t("Cause tipiche", "Typical causes") }}: {{ h.causes|join('; ') }}.</p>{% endif %}
   </div>
   <div>
-    <div class="small muted">Plausibilità{% if h.confidence_label %}: {{ h.confidence_label }}{% endif %}</div>
+    <div class="small muted">{{ t("Plausibilità", "Likelihood") }}{% if h.confidence_label %}: {{ conf.get(h.confidence_label, h.confidence_label) }}{% endif %}</div>
     <div class="meter"><div class="track"><div class="fill" style="width: {{ (h.confidence * 100)|round|int }}%"></div></div>
       <span>{{ (h.confidence * 100)|round|int }} %</span></div>
   </div>
 </div>
 {% endfor %}
-{% if result.next_hours %}<div class="card"><h3>Cosa può succedere nelle prossime ore</h3><p>{{ result.next_hours }}</p></div>{% endif %}
-{% if result.missing_info %}<div class="notice info"><strong>Per una diagnosi migliore servirebbe:</strong>
+{% if result.next_hours %}<div class="card"><h3>{{ t("Cosa può succedere nelle prossime ore", "What may happen in the next hours") }}</h3><p>{{ result.next_hours }}</p></div>{% endif %}
+{% if result.missing_info %}<div class="notice info"><strong>{{ t("Per una diagnosi migliore servirebbe:", "A better diagnosis would need:") }}</strong>
   <ul class="tight">{% for x in result.missing_info %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
-<p class="small muted">Le ipotesi sono un supporto alla diagnosi, non la sostituiscono. Se hai i dati SCADA dell'impianto,
-  <a href="/analizza">caricali</a> per una stima del rischio inverter per inverter.</p>
+<p class="small muted">{% if en %}The hypotheses support the diagnosis, they do not replace it. If you have the SCADA data of the plant,
+  <a href="/analizza">upload them</a> for a risk estimate inverter by inverter.{% else %}Le ipotesi sono un supporto alla diagnosi,
+  non la sostituiscono. Se hai i dati SCADA dell'impianto, <a href="/analizza">caricali</a> per una stima del rischio inverter per inverter.{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

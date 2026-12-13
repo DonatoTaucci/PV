@@ -1,109 +1,130 @@
 {% extends "base.html" %}
-{% block title %}Risultati{% endblock %}
+{% block title %}{{ t("Risultati", "Results") }}{% endblock %}
 {% block head %}<script src="/static/chart.umd.js?v=4.4.1"></script>{% endblock %}
 {% block content %}
-<h1>Risultati di addestramento, validazione e test</h1>
-<p class="muted">Tutti i numeri sono calcolati su dati mai usati per addestrare o scegliere il modello. Gli intervalli di
-  confidenza al 95 % ricampionano i giorni ({{ M.protocol.n_bootstrap }} ripetizioni), perché istanti vicini non sono indipendenti.</p>
-<p class="toc"><a href="#insorgenza">Insorgenza</a><a href="#eventi">Eventi</a><a href="#persistenza">Stato a 2 ore</a>
-  <a href="#gemello">Gemello digitale</a><a href="#selezione">Selezione</a><a href="#v1">Versione 1</a><a href="#figure">Figure</a></p>
+<h1>{{ t("Risultati di addestramento, validazione e test", "Training, validation and test results") }}</h1>
+<p class="muted">{% if en %}All numbers are computed on data never used to train or select the model. The 95 % confidence
+  intervals resample whole days ({{ M.protocol.n_bootstrap }} repetitions), because nearby slots are not independent.{% else %}Tutti
+  i numeri sono calcolati su dati mai usati per addestrare o scegliere il modello. Gli intervalli di confidenza al 95 % ricampionano
+  i giorni ({{ M.protocol.n_bootstrap }} ripetizioni), perché istanti vicini non sono indipendenti.{% endif %}</p>
+<p class="toc"><a href="#insorgenza">{{ t("Insorgenza", "Onset") }}</a><a href="#eventi">{{ t("Eventi", "Events") }}</a>
+  <a href="#persistenza">{{ t("Stato a 2 ore", "State at 2 hours") }}</a><a href="#gemello">{{ t("Gemello digitale", "Digital twin") }}</a>
+  <a href="#selezione">{{ t("Selezione", "Selection") }}</a><a href="#v1">{{ t("Versione 1", "Version 1") }}</a><a href="#figure">{{ t("Figure", "Figures") }}</a></p>
 
-<h2 id="insorgenza">Previsione dell'insorgenza di un guasto</h2>
-<p class="muted">Metrica principale: area sotto la curva precision-recall (AUC-PR). Un allarme casuale ha AUC-PR pari alla prevalenza;
-  la "regola semplice" usa come rischio 1 − r<sub>peer</sub> medio dell'ultima ora, senza apprendimento.</p>
+<h2 id="insorgenza">{{ t("Previsione dell'insorgenza di un guasto", "Forecasting the onset of a fault") }}</h2>
+<p class="muted">{% if en %}Main metric: area under the precision-recall curve (AUC-PR). A random alarm has an AUC-PR equal to the
+  prevalence; the "simple rule" uses 1 − mean r<sub>peer</sub> over the last hour as the risk, with no learning.{% else %}Metrica
+  principale: area sotto la curva precision-recall (AUC-PR). Un allarme casuale ha AUC-PR pari alla prevalenza; la "regola semplice"
+  usa come rischio 1 − r<sub>peer</sub> medio dell'ultima ora, senza apprendimento.{% endif %}</p>
 <div class="card">
   <div class="legend">
-    <span><i class="sq" style="background: var(--series-1)"></i>modello</span>
-    <span><i class="sq" style="background: var(--series-2)"></i>regola semplice</span>
-    <span><i class="sq" style="background: var(--series-3)"></i>allarme casuale (prevalenza)</span>
+    <span><i class="sq" style="background: var(--series-1)"></i>{{ t("modello", "model") }}</span>
+    <span><i class="sq" style="background: var(--series-2)"></i>{{ t("regola semplice", "simple rule") }}</span>
+    <span><i class="sq" style="background: var(--series-3)"></i>{{ t("allarme casuale (prevalenza)", "random alarm (prevalence)") }}</span>
   </div>
   <div class="chart-box"><canvas id="ap"></canvas></div>
 </div>
 <div class="card table-wrap"><table>
-<thead><tr><th>Scenario</th><th class="num">Istanti positivi</th><th class="num">Prevalenza</th><th class="num">AUC-PR</th><th>IC 95 %</th>
-  <th class="num">Lift</th><th class="num">Regola semplice</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead>
+<thead><tr><th>{{ t("Scenario", "Scenario") }}</th><th class="num">{{ t("Istanti positivi", "Positive slots") }}</th><th class="num">{{ t("Prevalenza", "Prevalence") }}</th>
+  <th class="num">AUC-PR</th><th>{{ t("IC 95 %", "95 % CI") }}</th><th class="num">Lift</th><th class="num">{{ t("Regola semplice", "Simple rule") }}</th>
+  <th class="num">Precision</th><th class="num">Recall</th></tr></thead>
 <tbody>{% for key, name, r in rows %}{% set o = r.onset_electrical %}<tr>
 <td>{{ name }}</td><td class="num">{{ o.n_positive }}</td><td class="num">{{ o.prevalence }}</td><td class="num"><strong>{{ o.AP }}</strong></td>
 <td>{{ r.CI95_AP_electrical.low }}–{{ r.CI95_AP_electrical.high }}</td><td class="num">×{{ o.lift_AP_over_prevalence }}</td><td class="num">{{ r.heuristic_AP }}</td>
 <td class="num">{{ r.at_validation_threshold.precision }}</td><td class="num">{{ r.at_validation_threshold.recall }}</td></tr>{% endfor %}</tbody>
 </table></div>
 
-<h2 id="eventi">Guasti anticipati</h2>
-<p class="muted">Un evento è l'inizio di un fermo o di una sottoprestazione dopo un periodo normale; è anticipato se c'è stato almeno un
-  allarme nelle 2 ore prima. Con la soglia scelta sulla validazione e con un budget fisso del {{ (M.protocol.alarm_budget * 100)|int }} % di istanti segnalati.</p>
+<h2 id="eventi">{{ t("Guasti anticipati", "Faults anticipated") }}</h2>
+<p class="muted">{% if en %}An event is the start of a trip or of underperformance after a normal period; it counts as anticipated if
+  there was at least one alarm in the 2 hours before. Shown with the threshold chosen on validation and with a fixed budget of
+  {{ (M.protocol.alarm_budget * 100)|int }} % of slots flagged.{% else %}Un evento è l'inizio di un fermo o di una sottoprestazione
+  dopo un periodo normale; è anticipato se c'è stato almeno un allarme nelle 2 ore prima. Con la soglia scelta sulla validazione e
+  con un budget fisso del {{ (M.protocol.alarm_budget * 100)|int }} % di istanti segnalati.{% endif %}</p>
 <div class="card table-wrap"><table>
-<thead><tr><th>Scenario</th><th class="num">Eventi</th><th class="num">Anticipati (soglia)</th><th class="num">Anticipo mediano</th>
-  <th class="num">Falsi allarmi / inverter·giorno</th><th class="num">Anticipati (budget)</th><th class="num">Falsi (budget)</th></tr></thead>
+<thead><tr><th>{{ t("Scenario", "Scenario") }}</th><th class="num">{{ t("Eventi", "Events") }}</th><th class="num">{{ t("Anticipati (soglia)", "Anticipated (threshold)") }}</th>
+  <th class="num">{{ t("Anticipo mediano", "Median lead time") }}</th><th class="num">{{ t("Falsi allarmi / inverter·giorno", "False alarms / inverter·day") }}</th>
+  <th class="num">{{ t("Anticipati (budget)", "Anticipated (budget)") }}</th><th class="num">{{ t("Falsi (budget)", "False (budget)") }}</th></tr></thead>
 <tbody>{% for key, name, r in rows %}{% set e = r.events_at_validation_threshold %}{% set b = r.events_at_alarm_budget %}<tr>
 <td>{{ name }}</td><td class="num">{{ e.n_events }}</td><td class="num">{{ e.events_anticipated }} ({{ (e.event_recall * 100)|round|int }} %)</td>
 <td class="num">{{ e.median_lead_min|int if e.median_lead_min is not none else '—' }} min</td><td class="num">{{ e.false_alarms_per_inverter_day }}</td>
 <td class="num">{{ b.events_anticipated }} ({{ (b.event_recall * 100)|round|int }} %)</td><td class="num">{{ b.false_alarms_per_inverter_day }}</td></tr>{% endfor %}</tbody>
 </table></div>
-<figure><img src="/figure/fig9_esempio_timeline.png" alt="Esempio di r_peer, etichette e rischio previsto per un inverter" loading="lazy">
-  <figcaption>Esempio: un inverter dell'impianto 2 nel periodo di test.</figcaption></figure>
+<figure><img src="{{ fig('fig9_esempio_timeline.png') }}" alt="{{ t('Esempio di r_peer, etichette e rischio previsto per un inverter', 'Example of r_peer, labels and predicted risk for one inverter') }}" loading="lazy">
+  <figcaption>{{ t("Esempio: un inverter dell'impianto 2 nel periodo di test.", "Example: an inverter of plant 2 in the test period.") }}</figcaption></figure>
 
-<h2 id="persistenza">Stato a 2 ore: confronto con la persistenza</h2>
-<p class="muted">Persistenza = "tra 2 ore l'inverter sarà nello stato in cui è adesso". È un riferimento molto forte perché i guasti durano
-  ore; il sistema la usa per gli inverter già in guasto e aggiunge gli allarmi di insorgenza. Δ negativo = il sistema fa peggio.</p>
+<h2 id="persistenza">{{ t("Stato a 2 ore: confronto con la persistenza", "State at 2 hours: comparison with persistence") }}</h2>
+<p class="muted">{% if en %}Persistence = "in 2 hours the inverter will be in the state it is in now". It is a very strong baseline
+  because faults last for hours; the system uses it for inverters that are already faulty and adds the onset alarms. Negative Δ =
+  the system does worse.{% else %}Persistenza = "tra 2 ore l'inverter sarà nello stato in cui è adesso". È un riferimento molto forte
+  perché i guasti durano ore; il sistema la usa per gli inverter già in guasto e aggiunge gli allarmi di insorgenza. Δ negativo = il
+  sistema fa peggio.{% endif %}</p>
 <div class="card table-wrap"><table>
-<thead><tr><th>Scenario</th><th class="num">Sistema macro-F1</th><th class="num">Persistenza macro-F1</th><th>Δ [IC 95 %]</th><th class="num">Sistema MCC</th><th class="num">Persistenza MCC</th></tr></thead>
+<thead><tr><th>{{ t("Scenario", "Scenario") }}</th><th class="num">{{ t("Sistema", "System") }} macro-F1</th><th class="num">{{ t("Persistenza", "Persistence") }} macro-F1</th>
+  <th>Δ [{{ t("IC 95 %", "95 % CI") }}]</th><th class="num">{{ t("Sistema", "System") }} MCC</th><th class="num">{{ t("Persistenza", "Persistence") }} MCC</th></tr></thead>
 <tbody>{% for key, name, r in rows %}<tr><td>{{ name }}</td><td class="num">{{ r.hybrid.macro_F1 }}</td><td class="num">{{ r.persistence.macro_F1 }}</td>
 <td>{{ (r.hybrid.macro_F1 - r.persistence.macro_F1)|round(3) }} [{{ r.CI95_macroF1_hybrid_minus_persistence.low }}, {{ r.CI95_macroF1_hybrid_minus_persistence.high }}]</td>
 <td class="num">{{ r.hybrid.MCC }}</td><td class="num">{{ r.persistence.MCC }}</td></tr>{% endfor %}</tbody>
 </table></div>
 
-<h2 id="gemello">Gemello digitale (potenza attesa)</h2>
+<h2 id="gemello">{{ t("Gemello digitale (potenza attesa)", "Digital twin (expected power)") }}</h2>
 <div class="card table-wrap"><table>
-<thead><tr><th>Scenario</th><th>Modello</th><th class="num">nRMSE %</th><th class="num">R²</th></tr></thead>
-<tbody>{% for sc, d in M.twin_test.items() %}{% for k, v in d.items() %}<tr><td>{{ sc.replace('_to_', ' → ').replace('_test', ', ultimi 7 giorni') }}</td><td>{{ k }}</td>
+<thead><tr><th>{{ t("Scenario", "Scenario") }}</th><th>{{ t("Modello", "Model") }}</th><th class="num">nRMSE %</th><th class="num">R²</th></tr></thead>
+<tbody>{% for sc, d in M.twin_test.items() %}{% for k, v in d.items() %}<tr><td>{{ sc.replace('_to_', ' → ').replace('_test', t(', ultimi 7 giorni', ', last 7 days')) }}</td><td>{{ model(k) }}</td>
 <td class="num">{{ v['nRMSE_%'] }}</td><td class="num">{{ v.R2 }}</td></tr>{% endfor %}{% endfor %}</tbody>
 </table></div>
 
-<h2 id="selezione">Selezione del modello</h2>
+<h2 id="selezione">{{ t("Selezione del modello", "Model selection") }}</h2>
 {% set s = M.selection['P1+2'] %}
-<p class="muted">Due finestre di validazione in avanti
-  ({% for f in M.protocol.cv_folds %}train {{ f.train[0] }}→{{ f.train[1] }}, validazione {{ f.val[0] }}→{{ f.val[1] }}{{ '; ' if not loop.last }}{% endfor %}).
-  Un gruppo di feature viene accettato solo se migliora l'AUC-PR media e non la peggiora di oltre {{ M.protocol.feature_tolerance }} in nessuna finestra.</p>
+<p class="muted">{{ t("Due finestre di validazione in avanti", "Two forward validation windows") }}
+  ({% for f in M.protocol.cv_folds %}train {{ f.train[0] }}→{{ f.train[1] }}, {{ t("validazione", "validation") }} {{ f.val[0] }}→{{ f.val[1] }}{{ '; ' if not loop.last }}{% endfor %}).
+  {% if en %}A feature group is accepted only if it improves the mean AUC-PR and does not lower it by more than
+  {{ M.protocol.feature_tolerance }} in any window.{% else %}Un gruppo di feature viene accettato solo se migliora l'AUC-PR media e
+  non la peggiora di oltre {{ M.protocol.feature_tolerance }} in nessuna finestra.{% endif %}</p>
 <div class="grid two">
-  <div class="card table-wrap"><h3>Gruppi di feature (P1+P2, {{ M.protocol.reference_model }})</h3><table>
-    <thead><tr><th>Gruppo</th><th>AUC-PR per finestra</th><th class="num">Media</th><th>Esito</th></tr></thead>
-    <tbody>{% for k, v in s.feature_ablation.items() %}<tr class="{{ 'sel' if k == s.feature_set_selected }}"><td>{{ k|replace('_', ' ') }}</td>
-      <td>{{ v.AP_folds|join(' · ') }}</td><td class="num">{{ v.AP_mean }}</td><td>{{ 'accettato' if v.accepted else 'scartato' }}</td></tr>{% endfor %}</tbody>
+  <div class="card table-wrap"><h3>{{ t("Gruppi di feature", "Feature groups") }} (P1+P2, {{ model(M.protocol.reference_model) }})</h3><table>
+    <thead><tr><th>{{ t("Gruppo", "Group") }}</th><th>{{ t("AUC-PR per finestra", "AUC-PR per window") }}</th><th class="num">{{ t("Media", "Mean") }}</th><th>{{ t("Esito", "Outcome") }}</th></tr></thead>
+    <tbody>{% for k, v in s.feature_ablation.items() %}<tr class="{{ 'sel' if k == s.feature_set_selected }}"><td>{{ group(k) }}</td>
+      <td>{{ v.AP_folds|join(' · ') }}</td><td class="num">{{ v.AP_mean }}</td><td>{{ t('accettato', 'accepted') if v.accepted else t('scartato', 'rejected') }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  <div class="card table-wrap"><h3>Classificatori (P1+P2)</h3><table>
-    <thead><tr><th>Candidato</th><th>Per finestra</th><th class="num">Media</th></tr></thead>
+  <div class="card table-wrap"><h3>{{ t("Classificatori", "Classifiers") }} (P1+P2)</h3><table>
+    <thead><tr><th>{{ t("Candidato", "Candidate") }}</th><th>{{ t("Per finestra", "Per window") }}</th><th class="num">{{ t("Media", "Mean") }}</th></tr></thead>
     <tbody>{% for k, v in s.classifier_validation.items()|sort(attribute='1.AP_mean', reverse=True) %}<tr class="{{ 'sel' if k == s.classifier_selected }}">
-      <td>{{ k|replace('_', ' ') }}</td><td class="small">{{ v.AP_folds|join(' · ') }}</td><td class="num">{{ v.AP_mean }}</td></tr>{% endfor %}</tbody>
+      <td>{{ model(k) }}</td><td class="small">{{ v.AP_folds|join(' · ') }}</td><td class="num">{{ v.AP_mean }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </div>
-<p class="small muted">Scelte per gli altri gruppi: {% for g, sel in M.selection.items() if g != 'P1+2' %}{{ g }} → {{ sel.twin_selected }}, {{ sel.feature_set_selected|replace('_', ' ') }},
-  {{ sel.classifier_selected|replace('_', ' ') }}, soglia {{ sel.threshold_from_validation }}{{ '; ' if not loop.last }}{% endfor %}.</p>
+<p class="small muted">{{ t("Scelte per gli altri gruppi", "Choices for the other groups") }}: {% for g, sel in M.selection.items() if g != 'P1+2' %}{{ g }} → {{ model(sel.twin_selected) }}, {{ group(sel.feature_set_selected) }},
+  {{ model(sel.classifier_selected) }}, {{ t("soglia", "threshold") }} {{ sel.threshold_from_validation }}{{ '; ' if not loop.last }}{% endfor %}.</p>
 
-<h2 id="v1">Rispetto alla versione 1</h2>
-<p class="muted">La versione 1 sceglieva il modello su una sola settimana di validazione e usava solo le feature di base. La versione 2 usa due
-  finestre di validazione, prova le feature di ricorrenza giornaliera, aggiunge gli Extra Trees e calibra le probabilità.</p>
+<h2 id="v1">{{ t("Rispetto alla versione 1", "Compared with version 1") }}</h2>
+<p class="muted">{% if en %}Version 1 chose the model on a single validation week and used only the base features. Version 2 uses two
+  validation windows, tries the daily recurrence features, adds Extra Trees and calibrates the probabilities.{% else %}La versione 1
+  sceglieva il modello su una sola settimana di validazione e usava solo le feature di base. La versione 2 usa due finestre di
+  validazione, prova le feature di ricorrenza giornaliera, aggiunge gli Extra Trees e calibra le probabilità.{% endif %}</p>
 <div class="card table-wrap"><table>
-<thead><tr><th>Scenario</th><th class="num">AUC-PR v1</th><th class="num">AUC-PR v2</th><th class="num">Differenza</th></tr></thead>
+<thead><tr><th>{{ t("Scenario", "Scenario") }}</th><th class="num">AUC-PR v1</th><th class="num">AUC-PR v2</th><th class="num">{{ t("Differenza", "Difference") }}</th></tr></thead>
 <tbody>{% for key, name, r in rows %}<tr><td>{{ name }}</td><td class="num">{{ v1[key].AP }}</td><td class="num">{{ r.onset_electrical.AP }}</td>
   <td class="num">{{ '%+.3f'|format(r.onset_electrical.AP - v1[key].AP) }}</td></tr>{% endfor %}</tbody>
 </table></div>
-<p class="small muted">Il periodo di test era già stato usato per valutare la versione 1: il confronto è indicativo, non una seconda prova indipendente.</p>
+<p class="small muted">{{ t("Il periodo di test era già stato usato per valutare la versione 1: il confronto è indicativo, non una seconda prova indipendente.",
+  "The test period had already been used to evaluate version 1: the comparison is indicative, not a second independent test.") }}</p>
 
-<h2 id="figure">Figure</h2>
+<h2 id="figure">{{ t("Figure", "Figures") }}</h2>
 <div class="grid two">
-  <figure><img src="/figure/fig4_curve_precision_recall.png" alt="Curve precision-recall" loading="lazy"><figcaption>Curve precision-recall sul test.</figcaption></figure>
-  <figure><img src="/figure/fig5_calibrazione.png" alt="Calibrazione" loading="lazy"><figcaption>Calibrazione delle probabilità.</figcaption></figure>
-  <figure><img src="/figure/fig10_gruppi_feature.png" alt="Gruppi di feature" loading="lazy"><figcaption>AUC-PR per finestra con e senza feature di ricorrenza.</figcaption></figure>
-  <figure><img src="/figure/fig8_sensibilita.png" alt="Sensibilità" loading="lazy"><figcaption>Sensibilità a soglia di sottoprestazione e orizzonte.</figcaption></figure>
-  <figure><img src="/figure/fig6_matrici_confusione_cross.png" alt="Matrici di confusione" loading="lazy"><figcaption>Matrici di confusione tra impianti (stato a +2 h).</figcaption></figure>
-  <figure><img src="/figure/fig7_selezione_modelli.png" alt="Selezione dei modelli" loading="lazy"><figcaption>AUC-PR media dei candidati in validazione.</figcaption></figure>
+  <figure><img src="{{ fig('fig4_curve_precision_recall.png') }}" alt="{{ t('Curve precision-recall', 'Precision-recall curves') }}" loading="lazy"><figcaption>{{ t("Curve precision-recall sul test.", "Precision-recall curves on the test set.") }}</figcaption></figure>
+  <figure><img src="{{ fig('fig5_calibrazione.png') }}" alt="{{ t('Calibrazione', 'Calibration') }}" loading="lazy"><figcaption>{{ t("Calibrazione delle probabilità.", "Calibration of the probabilities.") }}</figcaption></figure>
+  <figure><img src="{{ fig('fig10_gruppi_feature.png') }}" alt="{{ t('Gruppi di feature', 'Feature groups') }}" loading="lazy"><figcaption>{{ t("AUC-PR per finestra con e senza feature di ricorrenza.", "AUC-PR per window with and without recurrence features.") }}</figcaption></figure>
+  <figure><img src="{{ fig('fig8_sensibilita.png') }}" alt="{{ t('Sensibilità', 'Sensitivity') }}" loading="lazy"><figcaption>{{ t("Sensibilità a soglia di sottoprestazione e orizzonte.", "Sensitivity to the underperformance threshold and the horizon.") }}</figcaption></figure>
+  <figure><img src="{{ fig('fig6_matrici_confusione_cross.png') }}" alt="{{ t('Matrici di confusione', 'Confusion matrices') }}" loading="lazy"><figcaption>{{ t("Matrici di confusione tra impianti (stato a +2 h).", "Cross-plant confusion matrices (state at +2 h).") }}</figcaption></figure>
+  <figure><img src="{{ fig('fig7_selezione_modelli.png') }}" alt="{{ t('Selezione dei modelli', 'Model selection') }}" loading="lazy"><figcaption>{{ t("AUC-PR media dei candidati in validazione.", "Mean validation AUC-PR of the candidates.") }}</figcaption></figure>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script id="ap-data" type="application/json">{{ {'labels': rows|map(attribute=1)|list, 'model': rows|map(attribute=2)|map(attribute='onset_electrical')|map(attribute='AP')|list,
   'heur': rows|map(attribute=2)|map(attribute='heuristic_AP')|list, 'prev': rows|map(attribute=2)|map(attribute='onset_electrical')|map(attribute='prevalence')|list,
-  'lo': rows|map(attribute=2)|map(attribute='CI95_AP_electrical')|map(attribute='low')|list, 'hi': rows|map(attribute=2)|map(attribute='CI95_AP_electrical')|map(attribute='high')|list}|tojson }}</script>
+  'lo': rows|map(attribute=2)|map(attribute='CI95_AP_electrical')|map(attribute='low')|list, 'hi': rows|map(attribute=2)|map(attribute='CI95_AP_electrical')|map(attribute='high')|list,
+  'L': {'model': t('modello', 'model'), 'rule': t('regola semplice', 'simple rule'), 'random': t('allarme casuale', 'random alarm'),
+        'ci': t('IC 95 % modello', 'model 95 % CI')}}|tojson }}</script>
 <script>
   var D = JSON.parse(document.getElementById("ap-data").textContent), chart;
   function draw() {
@@ -113,15 +134,15 @@
     chart = new Chart(document.getElementById("ap"), {
       type: "bar",
       data: {labels: D.labels, datasets: [
-        {label: "modello", data: D.model, backgroundColor: cssVar("--series-1")},
-        {label: "regola semplice", data: D.heur, backgroundColor: cssVar("--series-2")},
-        {label: "allarme casuale", data: D.prev, backgroundColor: cssVar("--series-3")}
+        {label: D.L.model, data: D.model, backgroundColor: cssVar("--series-1")},
+        {label: D.L.rule, data: D.heur, backgroundColor: cssVar("--series-2")},
+        {label: D.L.random, data: D.prev, backgroundColor: cssVar("--series-3")}
       ].map(function (d) { return Object.assign(d, {borderColor: surf, borderWidth: 2, borderRadius: 4, borderSkipped: "start", maxBarThickness: 34}); })},
       options: {interaction: {mode: "index", intersect: false},
         scales: {x: {grid: {display: false}}, y: {beginAtZero: true, title: {display: true, text: "AUC-PR"}}},
         plugins: {tooltip: {callbacks: {
           label: function (c) { return " " + c.parsed.y.toFixed(3) + "  " + c.dataset.label; },
-          afterBody: function (it) { var i = it[0].dataIndex; return "IC 95 % modello: " + D.lo[i] + "–" + D.hi[i]; }}}}}
+          afterBody: function (it) { var i = it[0].dataIndex; return D.L.ci + ": " + D.lo[i] + "–" + D.hi[i]; }}}}}
     });
   }
   draw();

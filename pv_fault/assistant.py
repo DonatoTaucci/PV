@@ -14,7 +14,7 @@ import json
 import logging
 import os
 
-from .recommendations import KNOWLEDGE_BASE, analyze_description, safety_note
+from .recommendations import KNOWLEDGE_BASE, analyze_description, knowledge_base, safety_note
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ Base di conoscenza (cause tipiche e azioni per categoria):
 {kb}
 
 Regole:
-- rispondi in italiano, frasi brevi e concrete;
+- rispondi in {language}, frasi brevi e concrete;
 - se la descrizione è troppo vaga, dillo in "missing_info" e chiedi i dati che servono
   (es. codice di allarme, ore in cui succede, quanti inverter coinvolti);
 - non inventare misure o valori che l'operatore non ha dato;
@@ -75,16 +75,16 @@ def llm_available() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY")) and bool(llm_model())
 
 
-def _kb_text() -> str:
+def _kb_text(lang: str) -> str:
     lines = []
     for cat in CATEGORIES:
-        kb = KNOWLEDGE_BASE[cat]
+        kb = knowledge_base(lang)[cat]
         lines.append(f"- {cat} ({kb['title']}): cause {'; '.join(kb['causes'])}. "
                      f"Azioni: {' '.join(kb['actions'])}")
     return "\n".join(lines)
 
 
-def _ask_llm(text: str, context: str | None) -> dict | None:
+def _ask_llm(text: str, context: str | None, lang: str = "it") -> dict | None:
     import anthropic
 
     client = anthropic.Anthropic(timeout=90.0, max_retries=1)
@@ -97,7 +97,8 @@ def _ask_llm(text: str, context: str | None) -> dict | None:
             max_tokens=4000,
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            system=SYSTEM_PROMPT.format(categories=", ".join(CATEGORIES), kb=_kb_text()),
+            system=SYSTEM_PROMPT.format(categories=", ".join(CATEGORIES), kb=_kb_text(lang),
+                                        language="inglese" if lang == "en" else "italiano"),
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
             messages=[{"role": "user", "content": user}],
         )
@@ -119,17 +120,20 @@ def _ask_llm(text: str, context: str | None) -> dict | None:
         return None
 
 
-def diagnose(text: str, context: str | None = None, use_llm: bool = True) -> dict:
-    """Restituisce sempre lo stesso formato, qualunque sia la modalità usata."""
-    rules = analyze_description(text)
-    out = {"mode": "regole", "summary": None, "next_hours": None, "safety": safety_note(text),
+def diagnose(text: str, context: str | None = None, use_llm: bool = True, lang: str = "it") -> dict:
+    """Restituisce sempre lo stesso formato, qualunque sia la modalità usata.
+
+    mode vale "rules" o "llm"; confidence_label, se presente, è alta/media/bassa.
+    """
+    rules = analyze_description(text, lang)
+    out = {"mode": "rules", "summary": None, "next_hours": None, "safety": safety_note(text, lang),
            "missing_info": [], "hypotheses": []}
-    data = _ask_llm(text, context) if use_llm and llm_available() else None
+    data = _ask_llm(text, context, lang) if use_llm and llm_available() else None
     if data:
-        out.update(mode="modello linguistico", summary=data["summary"], next_hours=data["next_hours"],
+        out.update(mode="llm", summary=data["summary"], next_hours=data["next_hours"],
                    safety=data["safety"] or None, missing_info=data["missing_info"])
         for h in data["hypotheses"]:
-            kb = KNOWLEDGE_BASE[h["category"]]
+            kb = knowledge_base(lang)[h["category"]]
             out["hypotheses"].append({
                 "category": h["category"], "title": kb["title"],
                 "confidence": CONFIDENCE[h["confidence"]], "confidence_label": h["confidence"],
@@ -142,7 +146,11 @@ def diagnose(text: str, context: str | None = None, use_llm: bool = True) -> dic
             "confidence_label": None, "reasoning": r.get("note"), "actions": r["actions"],
             "causes": r["causes"], "matched": r["matched"]})
     if not rules:
-        out["missing_info"] = ["Nella descrizione non ho trovato sintomi riconoscibili. Indica per esempio "
-                               "se l'inverter è spento, se produce meno degli altri, se mancano dati, "
-                               "a che ora succede e se compare un codice di allarme."]
+        out["missing_info"] = [
+            "No recognisable symptoms in the description. Say for example whether the inverter is off, "
+            "whether it produces less than the others, whether data are missing, at what time it happens "
+            "and whether an alarm code is shown." if lang == "en" else
+            "Nella descrizione non ho trovato sintomi riconoscibili. Indica per esempio se l'inverter è "
+            "spento, se produce meno degli altri, se mancano dati, a che ora succede e se compare un "
+            "codice di allarme."]
     return out

@@ -96,6 +96,27 @@ def _best_lag(plant_dc: pd.Series, irr: pd.Series, max_lag: int = 4) -> tuple[in
 # ---------------------------------------------------------------------------
 # Pulizia
 # ---------------------------------------------------------------------------
+def fix_dc_units(gen: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Corregge le righe con DC in un'altra unità rispetto al resto dell'impianto.
+
+    Un inverter (o solo un periodo) registrato in W invece che in kW ha DC/AC lontano 10, 100 o
+    1000 volte dalla mediana dell'impianto: quelle righe vengono riportate alla scala giusta.
+    Nei due impianti Kaggle, dopo la correzione globale, non succede mai.
+    """
+    if gen["AC_POWER"].notna().sum() == 0:
+        return gen, 0
+    ac_ref = gen["AC_POWER"].quantile(0.99)
+    prod = (gen["AC_POWER"] > 0.01 * ac_ref) & (gen["DC_POWER"] > 0)
+    if prod.sum() <= 10:
+        return gen, 0
+    ratio = gen["DC_POWER"] / gen["AC_POWER"]
+    dev = np.log10(ratio / ratio[prod].median())
+    bad = prod & (dev.abs() > 0.7)
+    gen = gen.copy()
+    gen.loc[bad, "DC_POWER"] = gen.loc[bad, "DC_POWER"] / 10 ** np.round(dev[bad])
+    return gen, int(bad.sum())
+
+
 def clean(gen: pd.DataFrame, wea: pd.DataFrame, name: str = "plant") -> tuple[pd.DataFrame, dict]:
     """Restituisce un DataFrame su griglia completa (timestamp x inverter) e un report."""
     rep: dict = {"name": name}
@@ -133,6 +154,8 @@ def clean(gen: pd.DataFrame, wea: pd.DataFrame, name: str = "plant") -> tuple[pd
         gen["DC_POWER"] = gen["DC_POWER"] * factor
     rep["median_ac_dc_ratio_raw"] = eff
     rep["dc_scale_factor_applied"] = factor
+    # stesso controllo riga per riga (un inverter o un periodo registrato in W invece che in kW)
+    gen, rep["dc_rows_rescaled"] = fix_dc_units(gen)
 
     # 5) Griglia completa
     t0 = min(gen["DATE_TIME"].min(), wea["DATE_TIME"].min()).normalize()

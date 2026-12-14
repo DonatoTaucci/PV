@@ -15,11 +15,31 @@ I CSV originali sono in `data/raw/`.
 | Pagina | Cosa fa |
 |---|---|
 | Panoramica | riassunto del progetto e dei risultati sul test |
-| Analizza dati | si caricano i CSV di un impianto (generazione + meteo, oppure un file unico) e si ottengono stato e rischio a 2 ore di ogni inverter, mappa del rischio della giornata, confronto con la potenza attesa e azioni consigliate; c'è un file di esempio in `data/sample/` |
+| Analizza dati | si caricano i CSV di un impianto (generazione + meteo, oppure un file unico) e si ottengono stato e rischio a 2 ore di ogni inverter, mappa del rischio della giornata, confronto con la potenza attesa e azioni consigliate. Al posto dei propri file si possono usare i dati reali di esempio (`data/sample/`) oppure un impianto simulato: sano, con guasti inseriti o con valori casuali |
 | Descrivi un problema | si descrivono a parole i sintomi e il sito propone le ipotesi di guasto e i controlli da fare |
 | Esplora | predizioni sul periodo di test, inverter per inverter e giorno per giorno |
 | Risultati | metriche di validazione e test, confronto tra impianti, confronto con la prima versione |
 | Metodo | pulizia dei dati, etichette, protocollo, scelta delle metriche, confronto con altri lavori |
+
+### File caricati
+
+I CSV non devono avere i nomi di colonna del dataset Kaggle. `pv_fault/columns.py` riconosce le colonne
+dai nomi (per esempio `timestamp`, `inverter_id`, `dc_power_kw`, `Potenza DC [W]`, `module_temp_c`, data e
+ora in due colonne separate), unità comprese, e il sito mostra l'assegnazione in una tabella che si può
+correggere a mano prima di avviare l'analisi. Prima della pulizia vengono poi gestiti i casi che il dataset
+Kaggle non ha:
+
+- campionamento da 5 a 60 minuti, riportato a 15 (ogni misura vale per tutto il suo intervallo);
+- potenza DC su una scala sbagliata solo in alcune righe o per un solo inverter (W invece di kW), trovata
+  dal rapporto con la potenza AC;
+- irraggiamento mancante, stimato dalla produzione degli inverter (75° percentile della potenza
+  normalizzata); le temperature mancanti sono stimate dall'irraggiamento;
+- una colonna di stato dell'inverter (`status_code`, `stato`, ...) non entra nel modello ma viene
+  confrontata con le etichette assegnate.
+
+I dati simulati (`pv_fault/synthetic.py`) sono di tre tipi: impianto sano, impianto con guasti (fermi
+ricorrenti, perdita di potenza graduale, buchi di comunicazione, una manutenzione) e valori casuali senza
+struttura fisica. Lo stesso seme dà gli stessi dati, quindi il file analizzato si può riscaricare.
 
 Il sito è in italiano e in inglese: la lingua si cambia con il pulsante IT/EN in alto (oppure con
 `?lang=en`) e resta salvata in un cookie. Le figure in inglese sono in `results/figures/en/`; le descrizioni
@@ -64,7 +84,9 @@ pv_fault/
   plots.py           figure
   recommendations.py cause e controlli per tipo di guasto
   assistant.py       ipotesi di guasto da una descrizione testuale
+  columns.py         riconoscimento delle colonne dei CSV caricati
   inference.py       applicazione del modello ai CSV caricati sul sito
+  synthetic.py       dati SCADA simulati (sano, con guasti, casuali)
 scripts/run_experiments.py
 webapp/
   app.py             rotte Flask

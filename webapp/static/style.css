@@ -198,3 +198,19 @@ ul.tight li { margin: 3px 0; }
 .btn[disabled] .spinner { display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (forced-colors: active) { .badge::before, .heat .cell { forced-color-adjust: none; } }
+
+/* tabella di corrispondenza delle colonne e scelta del file di esempio */
+.colmap { margin: 4px 0 16px; padding: 12px; background: var(--surface-2); border-radius: 9px; }
+.colmap table { width: 100%; font-size: 0.85rem; }
+.colmap td, .colmap th { padding: 4px 6px; vertical-align: middle; }
+.colmap td:first-child { overflow-wrap: anywhere; }
+.colmap select { padding: 5px 8px; font-size: 0.85rem; }
+.colmap .warn { color: var(--critical-ink); }
+.colmap .good { color: var(--good-ink); }
+.choices { display: grid; gap: 8px; margin: 12px 0; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line);
+  font-weight: 400;
+  border-radius: 9px; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.choice input { margin-top: 4px; accent-color: var(--accent); }
+td > code { white-space: nowrap; }

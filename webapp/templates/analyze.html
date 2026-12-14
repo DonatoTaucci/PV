@@ -19,15 +19,26 @@
       <div class="hint">{{ t("Due file come nel dataset Kaggle (generazione + meteo) oppure un unico file con tutte le colonne.",
         "Two files as in the Kaggle dataset (generation + weather) or a single file with all the columns.") }}</div>
     </div>
+    <div id="colmap" class="colmap" hidden>
+      <p class="small"><strong>{{ t("Colonne riconosciute", "Recognised columns") }}</strong> ·
+        <span class="muted">{{ t("controlla e correggi se serve", "check and correct if needed") }}</span></p>
+      <div id="colmap-body"></div>
+      <p class="small" id="colmap-msg"></p>
+    </div>
+    <input type="hidden" name="mappa" id="mappa">
     <button class="btn primary" type="submit"><span class="spinner"></span>{{ t("Analizza", "Analyse") }}</button>
   </form>
   <form class="card" method="post" data-busy>
     <h3>{{ t("Non hai dati a portata di mano?", "No data at hand?") }}</h3>
-    <p class="muted small">{% if en %}Try 4 days of plant 2 (14–17/06/2020, 22 inverters), in the same format you can use
-      for your own data.{% else %}Prova con 4 giorni dell'impianto 2 (14–17/06/2020, 22 inverter), lo stesso formato che
-      puoi usare per i tuoi dati.{% endif %}
-      <a href="/analizza/esempio.csv">{{ t("Scarica il file di esempio", "Download the sample file") }}</a>.</p>
-    <input type="hidden" name="esempio" value="1">
+    <p class="muted small">{% if en %}Use real data from plant 2 or let the site generate a plant. The simulated data
+      change at every click; the seed shown with the result lets you download exactly the same file.{% else %}Usa i dati
+      reali dell'impianto 2 oppure fai generare un impianto al sito. I dati simulati cambiano a ogni clic; il seme indicato
+      nel risultato permette di scaricare esattamente lo stesso file.{% endif %}</p>
+    <div class="choices">{% for k, label in sample_kinds.items() %}
+      <label class="choice"><input type="radio" name="esempio" value="{{ k }}" {{ 'checked' if k == sample_selected }}>
+        <span><strong>{{ tr(label).split(':')[0] }}</strong><br><span class="muted small">{{ tr(label).split(':', 1)[1] }}</span></span></label>
+    {% endfor %}</div>
+    <p class="small"><a id="sample-dl" href="/analizza/esempio.csv">{{ t("Scarica un file di esempio di questo tipo", "Download a sample file of this kind") }}</a></p>
     <button class="btn ghost" type="submit"><span class="spinner"></span>{{ t("Usa i dati di esempio", "Use the sample data") }}</button>
   </form>
 </div>
@@ -38,24 +49,34 @@
   <div class="table-wrap"><table>
     <thead><tr><th>{{ t("Colonna", "Column") }}</th><th>{{ t("Contenuto", "Content") }}</th><th>{{ t("Obbligatoria", "Required") }}</th></tr></thead>
     <tbody>
-      <tr><td><code>DATE_TIME</code></td><td>{{ t("data e ora, ogni 15 minuti (AAAA-MM-GG HH:MM o GG-MM-AAAA HH:MM)", "date and time, every 15 minutes (YYYY-MM-DD HH:MM or DD-MM-YYYY HH:MM)") }}</td><td>{{ t("sì", "yes") }}</td></tr>
+      <tr><td><code>DATE_TIME</code></td><td>{{ t("data e ora (AAAA-MM-GG HH:MM o GG-MM-AAAA HH:MM, anche in due colonne), ogni 15 minuti; da 5 a 60 minuti vengono riportati a 15",
+    "date and time (YYYY-MM-DD HH:MM or DD-MM-YYYY HH:MM, also in two columns), every 15 minutes; 5 to 60 minutes are brought to 15") }}</td><td>{{ t("sì", "yes") }}</td></tr>
       <tr><td><code>SOURCE_KEY</code></td><td>{{ t("identificativo dell'inverter (almeno 3 inverter)", "inverter identifier (at least 3 inverters)") }}</td><td>{{ t("sì", "yes") }}</td></tr>
-      <tr><td><code>DC_POWER</code></td><td>{{ t("potenza DC in kW", "DC power in kW") }}</td><td>{{ t("sì", "yes") }}</td></tr>
+      <tr><td><code>DC_POWER</code></td><td>{{ t("potenza DC in kW (in W o MW se l'unità è nel nome)", "DC power in kW (W or MW if the unit is in the name)") }}</td><td>{{ t("sì", "yes") }}</td></tr>
       <tr><td><code>AC_POWER</code></td><td>{{ t("potenza AC in kW (serve a controllare la scala della DC)", "AC power in kW (used to check the DC scale)") }}</td><td>{{ t("consigliata", "recommended") }}</td></tr>
-      <tr><td><code>IRRADIATION</code></td><td>{{ t("irraggiamento in kW/m² (o W/m², viene convertito)", "irradiation in kW/m² (or W/m², converted automatically)") }}</td><td>{{ t("sì", "yes") }}</td></tr>
+      <tr><td><code>IRRADIATION</code></td><td>{{ t("irraggiamento in kW/m² (o W/m², viene convertito); se manca è stimato dalla produzione",
+      "irradiation in kW/m² (or W/m², converted automatically); if missing it is estimated from the output") }}</td><td>{{ t("consigliata", "recommended") }}</td></tr>
       <tr><td><code>MODULE_TEMPERATURE</code>, <code>AMBIENT_TEMPERATURE</code></td><td>{{ t("temperature in °C", "temperatures in °C") }}</td><td>{{ t("consigliate", "recommended") }}</td></tr>
+      <tr><td><code>STATUS</code></td><td>{{ t("stato o allarme dichiarato dall'inverter: non entra nel modello, serve per confrontare",
+        "status or alarm reported by the inverter: not used by the model, only for comparison") }}</td><td>{{ t("no", "no") }}</td></tr>
     </tbody>
   </table></div>
-  <p class="hint">{% if en %}Common names such as <code>timestamp</code>, <code>inverter</code>, <code>irradiance</code>,
-    <code>t_mod</code> are also recognised; comma or semicolon separator. The more days of data (up to 7), the more
-    information the model has.{% else %}Sono riconosciuti anche nomi comuni come <code>timestamp</code>, <code>inverter</code>,
-    <code>irraggiamento</code>, <code>t_mod</code>; separatore virgola o punto e virgola. Più giorni di dati ci sono (fino a 7),
-    più informazioni ha il modello.{% endif %}</p>
+  <p class="hint">{% if en %}The names do not have to match: <code>timestamp</code>, <code>inverter_id</code>,
+    <code>dc_power_kw</code>, <code>Potenza DC [W]</code>, <code>module_temp_c</code> and the like are recognised, units included.
+    After choosing the file a table shows how each column was read and lets you correct it. Comma or semicolon separator.
+    A DC power on the wrong scale for some rows (W instead of kW) is detected from the ratio with the AC power and corrected.
+    The more days of data (up to 7), the more information the model has.{% else %}I nomi non devono coincidere:
+    <code>timestamp</code>, <code>inverter_id</code>, <code>dc_power_kw</code>, <code>Potenza DC [W]</code>,
+    <code>module_temp_c</code> e simili vengono riconosciuti, unità comprese. Dopo aver scelto il file, una tabella mostra
+    come è stata letta ogni colonna e permette di correggerla. Separatore virgola o punto e virgola. Una potenza DC sulla
+    scala sbagliata in alcune righe (W invece di kW) viene riconosciuta dal rapporto con la potenza AC e corretta.
+    Più giorni di dati ci sono (fino a 7), più informazioni ha il modello.{% endif %}</p>
 </details>
 {% endif %}
 
 {% if result %}{% set s = result.summary %}{% set h = result.horizon_minutes // 60 %}
-<h2>{{ t("Risultato", "Result") }} <span class="muted small">· {{ source }}</span></h2>
+<h2>{{ t("Risultato", "Result") }} <span class="muted small">· {{ source }}{% if download %} ·
+  <a href="{{ download }}">{{ t("scarica questi dati", "download these data") }}</a>{% endif %}</span></h2>
 <p class="muted">{{ t("Situazione all'ultimo istante diurno disponibile:", "Situation at the last available daytime slot:") }} <strong>{{ result.reference_time }}</strong>.
   {{ t("Allarme quando il rischio supera il", "Alarm when the risk exceeds") }} {{ (result.threshold * 100)|round|int }} %.</p>
 {% for n in result.notes %}<div class="notice info small">{{ n }}</div>{% endfor %}
@@ -115,8 +136,35 @@
       {% else %}<span class="muted small">{{ t("nessuna azione", "no action") }}</span>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
+{% if result.status_check %}{% set sc = result.status_check %}
+<div class="card">
+  <h3>{{ t("Confronto con lo stato dichiarato dagli inverter", "Comparison with the status reported by the inverters") }}</h3>
+  <p class="muted small">{% if en %}The file has a status column. The model does not use it: the labels come only from
+    power and weather. Each row counts the daytime 15-minute slots with that status, split by the label assigned by the
+    model. If they agree, stops reported by the inverter end up in "inverter trip" and communication faults in
+    "data loss"; underperformance is usually not reported by the inverter at all.{% else %}Il file ha una colonna di stato.
+    Il modello non la usa: le etichette vengono solo da potenza e meteo. Ogni riga conta gli istanti diurni da 15 minuti
+    con quello stato, divisi per l'etichetta assegnata dal modello. Se c'è accordo, i fermi dichiarati dall'inverter
+    finiscono in "inverter fermo" e i guasti di comunicazione in "perdita di dati"; la sottoprestazione di solito
+    l'inverter non la segnala affatto.{% endif %}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ t("Stato dichiarato", "Reported status") }}</th>{% for c in sc.classes %}<th class="num">{{ cls(c) }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in sc.rows %}<tr><td><code>{{ r.status }}</code></td>{% for v in r.counts %}<td class="num">{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+
 <p><button class="btn ghost" type="button" id="dl">{{ t("Scarica le predizioni (CSV)", "Download the predictions (CSV)") }}</button>
   <a class="btn ghost" href="/descrivi">{{ t("Descrivi cosa vedi in campo", "Describe what you see on site") }}</a></p>
+
+{% if result.columns %}
+<details class="card"><summary>{{ t("Colonne usate", "Columns used") }}</summary>
+  {% for f in result.columns %}{% if result.columns|length > 1 %}<p class="small"><strong>{{ t("File", "File") }} {{ f.file + 1 }}</strong>{% if f.manual %} · {{ t("scelte a mano", "set by hand") }}{% endif %}</p>
+  {% elif f.manual %}<p class="small muted">{{ t("Corrispondenze scelte a mano.", "Mapping set by hand.") }}</p>{% endif %}
+  <table class="kv">{% for c, r in f.mapping.items() %}<tr><th><code>{{ c }}</code></th><td class="{{ 'muted' if not r }}">{{ role_labels[r] }}</td></tr>{% endfor %}</table>
+  {% endfor %}
+</details>
+{% endif %}
 
 <details class="card"><summary>{{ t("Report della pulizia dei dati", "Data cleaning report") }}</summary>
   <table class="kv">{% for k, v in result.cleaning.items() %}<tr><th>{{ k|replace('_', ' ') }}</th><td class="num">{{ v }}</td></tr>{% endfor %}</table>
@@ -124,7 +172,24 @@
 {% endif %}
 {% endblock %}
 
-{% block scripts %}{% if result %}
+{% block scripts %}
+<script>
+  var CM = {{ {"none": t("Mancano:", "Missing:"), "ok": t("Tutte le colonne necessarie sono state riconosciute.", "All the required columns were recognised."),
+              "irr": t("Manca l'irraggiamento: sarà stimato dalla produzione degli inverter.", "No irradiation: it will be estimated from the output of the inverters."),
+              "file": t("File", "File"), "col": t("Colonna nel file", "Column in the file"), "role": t("Significato", "Meaning"),
+              "dup": t("Lo stesso significato è assegnato a più colonne:", "The same meaning is assigned to more than one column:")}|tojson }};
+  setupColumnMapping(document.getElementById("files"), CM);
+  (function () {
+    var dl = document.getElementById("sample-dl");
+    function upd() {
+      var k = document.querySelector("input[name=esempio]:checked");
+      dl.href = !k || k.value === "reale" ? "/analizza/esempio.csv" : "/analizza/esempio.csv?tipo=" + k.value + "&seme=1";
+    }
+    document.querySelectorAll("input[name=esempio]").forEach(function (r) { r.addEventListener("change", upd); });
+    upd();
+  })();
+</script>
+{% if result %}
 <script id="heat-data" type="application/json">{{ result.heatmap|tojson }}</script>
 <script id="plant-data" type="application/json">{{ result.plant_series|tojson }}</script>
 <script id="csv-data" type="application/json">{{ result.csv|tojson }}</script>

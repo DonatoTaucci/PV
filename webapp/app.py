@@ -12,17 +12,20 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import secrets
 import sys
 from pathlib import Path
 
 import pandas as pd
-from flask import Flask, abort, jsonify, render_template, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pv_fault import config as C  # noqa: E402
 from pv_fault.assistant import diagnose, llm_available  # noqa: E402
+from pv_fault import columns as cols  # noqa: E402
+from pv_fault import synthetic  # noqa: E402
 from pv_fault.inference import UploadError, analyze_scada, load_models, read_upload  # noqa: E402
 from pv_fault.names import class_label, group_label, model_label  # noqa: E402
 from pv_fault.recommendations import recommend  # noqa: E402
@@ -94,35 +97,103 @@ def overview():
 @app.route("/analizza", methods=["GET", "POST"])
 def analyze():
     if request.method == "GET":
-        return render_template("analyze.html", result=None, error=None, sample_name=SAMPLE.name)
+        return render_template("analyze.html", result=None, error=None, **sample_context())
+    kind, mappings = request.form.get("esempio"), None
     try:
-        if request.form.get("esempio"):
-            files = [SAMPLE.read_bytes()]
-            source = t("dati di esempio", "sample data") + f" ({SAMPLE.name})"
+        if kind:
+            files, source, download = sample_files(kind, request.form.get("seme"))
         else:
             uploads = [f for f in request.files.getlist("files") if f and f.filename]
             if not uploads:
                 raise UploadError("Seleziona uno o due file CSV.", "Select one or two CSV files.")
             files = [f.read() for f in uploads]
-            source = ", ".join(f.filename for f in uploads)
-        gen, wea = read_upload(files)
-        result = analyze_scada(gen, wea, name="upload", lang=i18n.current())
+            source, download = ", ".join(f.filename for f in uploads), None
+            mappings = parse_mappings(request.form.get("mappa"))
+        gen, wea, info = read_upload(files, mappings)
+        result = analyze_scada(gen, wea, name="upload", lang=i18n.current(), info=info)
     except UploadError as e:
         return render_template("analyze.html", result=None, error=e.text(i18n.current()),
-                               sample_name=SAMPLE.name), 400
+                               **sample_context(kind)), 400
     except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError, KeyError, ValueError) as e:
         app.logger.warning("upload non valido: %s", e)
-        return render_template("analyze.html", result=None, sample_name=SAMPLE.name,
+        return render_template("analyze.html", result=None, **sample_context(kind),
                                error=t("Il file non è un CSV leggibile con le colonne attese. "
                                        "Controlla il formato descritto qui sotto.",
                                        "The file is not a readable CSV with the expected columns. "
                                        "Check the format described below.")), 400
-    return render_template("analyze.html", result=result, error=None, source=source, sample_name=SAMPLE.name)
+    return render_template("analyze.html", result=result, error=None, source=source, download=download,
+                           role_labels=cols.ROLE_LABELS[i18n.current()], **sample_context(kind))
+
+
+SAMPLE_KINDS = {
+    "reale": {"it": "Dati reali: impianto 2, 14–17/06/2020, 22 inverter",
+              "en": "Real data: plant 2, 14–17/06/2020, 22 inverters"},
+    "normale": {"it": "Simulati, impianto sano: 7 giorni, 12 inverter senza guasti",
+                "en": "Simulated, healthy plant: 7 days, 12 inverters with no faults"},
+    "critico": {"it": "Simulati, impianto con guasti: fermi ricorrenti, perdita di potenza, buchi di dati",
+                "en": "Simulated, plant with faults: recurring trips, power loss, data gaps"},
+    "casuale": {"it": "Simulati, valori casuali: nessuna struttura fisica (prova di robustezza)",
+                "en": "Simulated, random values: no physical structure (robustness test)"},
+}
+
+
+def sample_context(selected=None):
+    return {"sample_kinds": SAMPLE_KINDS, "sample_selected": selected if selected in SAMPLE_KINDS else "reale"}
+
+
+def sample_files(kind: str, seed: str | None = None):
+    """File di esempio, reale o simulato. Restituisce (file, descrizione, link per scaricarlo)."""
+    if kind not in synthetic.KINDS:
+        return ([SAMPLE.read_bytes()], t("dati di esempio", "sample data") + f" ({SAMPLE.name})",
+                "/analizza/esempio.csv")
+    try:
+        seed = int(seed) % 1_000_000
+    except (TypeError, ValueError):
+        seed = secrets.randbelow(1_000_000)  # ogni clic un impianto diverso
+    df = synthetic.generate(kind, seed)
+    name = i18n.tr(SAMPLE_KINDS[kind]).split(":")[0]
+    return ([synthetic.to_csv_bytes(df)], f"{name} · {t('seme', 'seed')} {seed}",
+            f"/analizza/esempio.csv?tipo={kind}&seme={seed}")
+
+
+def parse_mappings(raw: str | None):
+    """Corrispondenza colonne -> ruoli scelta a mano sul sito (JSON: una mappa per file)."""
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(data, list):
+        return None
+    return [{str(k): str(v) for k, v in m.items()} if isinstance(m, dict) else None for m in data[:2]]
+
+
+@app.post("/api/colonne")
+def columns_api():
+    """Riconosce le colonne dalle sole intestazioni, lette nel browser: il file qui non arriva."""
+    data = request.get_json(silent=True) or {}
+    headers = [[str(c).strip() for c in h][:200] for h in data.get("headers", [])[:2] if isinstance(h, list)]
+    lang = i18n.current()
+    files = []
+    for h in headers:
+        g = cols.guess(h)
+        files.append({"columns": [{"name": c, "role": g[c]} for c in h]})
+    return jsonify({"files": files,
+                    "roles": [{"value": r, "label": cols.ROLE_LABELS[lang][r]} for r in ["", *cols.ROLES]],
+                    "required": cols.REQUIRED})
 
 
 @app.get("/analizza/esempio.csv")
 def sample_csv():
-    return send_from_directory(SAMPLE.parent, SAMPLE.name, as_attachment=True)
+    kind = request.args.get("tipo", "reale")
+    if kind not in synthetic.KINDS:
+        return send_from_directory(SAMPLE.parent, SAMPLE.name, as_attachment=True)
+    seed = request.args.get("seme", "")
+    seed = str(int(seed) % 1_000_000) if seed.isdigit() else "0"
+    files, _, _ = sample_files(kind, seed)
+    name = f"scada_simulato_{kind}_{seed}.csv"
+    return Response(files[0], mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @app.route("/descrivi", methods=["GET", "POST"])
@@ -212,7 +283,7 @@ def not_found(_):
 
 @app.errorhandler(413)
 def too_large(_):
-    return render_template("analyze.html", result=None, sample_name=SAMPLE.name,
+    return render_template("analyze.html", result=None, **sample_context(),
                            error=t("File troppo grande: il limite è 40 MB in totale.",
                                    "File too large: the limit is 40 MB in total.")), 413
 

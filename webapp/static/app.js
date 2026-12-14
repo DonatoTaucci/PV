@@ -168,3 +168,96 @@ function downloadText(text, filename) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
 }
+
+/* Pagina di analisi: legge solo l'intestazione dei CSV scelti, chiede al server come
+   interpretare le colonne e mostra una tabella per correggere l'assegnazione a mano. */
+function setupColumnMapping(input, L) {
+  if (!input) return;
+  var box = document.getElementById("colmap"), body = document.getElementById("colmap-body"),
+      msg = document.getElementById("colmap-msg"), hidden = document.getElementById("mappa");
+  var state = null;
+
+  function splitHeader(line) {
+    var sep = (line.match(/;/g) || []).length > (line.match(/,/g) || []).length ? ";" : ",";
+    return line.split(sep).map(function (c) { return c.trim().replace(/^"(.*)"$/, "$1").trim(); })
+               .filter(function (c) { return c.length; });
+  }
+
+  function readHeader(file) {
+    return file.slice(0, 65536).text().then(function (txt) {
+      return splitHeader(txt.replace(/^﻿/, "").split(/\r?\n/)[0] || "");
+    });
+  }
+
+  function check() {
+    var all = [], seen = {}, dup = [];
+    state.files.forEach(function (f) {
+      f.columns.forEach(function (c) {
+        if (!c.role) return;
+        all.push(c.role);
+        if (seen[c.role] && dup.indexOf(c.role) < 0) dup.push(c.role);
+        seen[c.role] = true;
+      });
+    });
+    var label = {};
+    state.roles.forEach(function (r) { label[r.value] = r.label; });
+    var missing = state.required.filter(function (r) { return all.indexOf(r) < 0; });
+    var parts = [];
+    if (dup.length) parts.push('<span class="warn">' + L.dup + " " + dup.map(function (r) { return label[r]; }).join(", ") + "</span>");
+    if (missing.length) parts.push('<span class="warn">' + L.none + " " + missing.map(function (r) { return label[r]; }).join(", ") + "</span>");
+    else parts.push('<span class="good">' + L.ok + "</span>");
+    if (all.indexOf("IRRADIATION") < 0) parts.push('<span class="muted">' + L.irr + "</span>");
+    msg.innerHTML = parts.join("<br>");
+  }
+
+  function render() {
+    body.innerHTML = "";
+    state.files.forEach(function (f, fi) {
+      if (state.files.length > 1) {
+        var h = document.createElement("p");
+        h.className = "small"; h.textContent = L.file + " " + (fi + 1) + ": " + state.names[fi];
+        body.appendChild(h);
+      }
+      var table = document.createElement("table");
+      table.innerHTML = "<thead><tr><th>" + L.col + "</th><th>" + L.role + "</th></tr></thead>";
+      var tb = document.createElement("tbody");
+      f.columns.forEach(function (c) {
+        var tr = document.createElement("tr"), td1 = document.createElement("td"), td2 = document.createElement("td");
+        var code = document.createElement("code"); code.textContent = c.name; td1.appendChild(code);
+        var sel = document.createElement("select");
+        state.roles.forEach(function (r) {
+          var o = document.createElement("option");
+          o.value = r.value; o.textContent = r.label; if (r.value === c.role) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.addEventListener("change", function () {
+          c.role = sel.value;
+          // da qui in poi vale la scelta manuale
+          hidden.value = JSON.stringify(state.files.map(function (ff) {
+            var m = {}; ff.columns.forEach(function (cc) { m[cc.name] = cc.role; }); return m;
+          }));
+          check();
+        });
+        td2.appendChild(sel); tr.appendChild(td1); tr.appendChild(td2); tb.appendChild(tr);
+      });
+      table.appendChild(tb); body.appendChild(table);
+    });
+    box.hidden = false;
+    check();
+  }
+
+  input.addEventListener("change", function () {
+    hidden.value = ""; box.hidden = true;
+    var files = Array.prototype.slice.call(input.files, 0, 2);
+    if (!files.length || !window.fetch || !Blob.prototype.text) return;
+    Promise.all(files.map(readHeader)).then(function (headers) {
+      return fetch("/api/colonne?lang=" + document.documentElement.lang, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({headers: headers})
+      }).then(function (r) { return r.json(); }).then(function (data) {
+        state = {files: data.files, roles: data.roles, required: data.required,
+                 names: files.map(function (f) { return f.name; })};
+        render();
+      });
+    }).catch(function () { box.hidden = true; });
+  });
+}

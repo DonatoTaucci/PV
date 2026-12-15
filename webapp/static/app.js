@@ -268,3 +268,53 @@ function setupColumnMapping(input, L) {
     }).catch(function () { box.hidden = true; });
   });
 }
+
+/* Caricamento dei CSV: i file vengono compressi con gzip nel browser prima dell'invio
+   (un CSV si riduce di 5-8 volte). Serve soprattutto su Vercel, dove una richiesta non
+   può superare circa 4,5 MB; il server riconosce il gzip e lo decompresse. */
+function setupCompressedUpload(form, L) {
+  if (!form) return;
+  var input = form.querySelector("input[type=file]"), msg = document.getElementById("upload-msg"),
+      max = parseInt(form.dataset.maxBytes, 10);
+  var THRESHOLD = 512 * 1024;  // sotto il mezzo MB non vale la pena
+
+  function fail(text) {
+    msg.textContent = text; msg.hidden = false;
+    form.querySelectorAll("button[type=submit]").forEach(function (b) { b.disabled = false; });
+  }
+  function isGzip(file) {
+    return file.slice(0, 2).arrayBuffer().then(function (b) {
+      var v = new Uint8Array(b); return v[0] === 0x1f && v[1] === 0x8b;
+    });
+  }
+  function gzip(file) {
+    return isGzip(file).then(function (already) {
+      if (already) return file;
+      var stream = file.stream().pipeThrough(new CompressionStream("gzip"));
+      return new Response(stream).blob();
+    });
+  }
+
+  form.addEventListener("submit", function (ev) {
+    var files = Array.prototype.slice.call(input.files);
+    var total = files.reduce(function (s, f) { return s + f.size; }, 0);
+    msg.hidden = true;
+    if (total <= THRESHOLD) return;  // invio normale
+    var mb = Math.round(max / 1048576) + " MB.";
+    if (!window.CompressionStream || !window.fetch) {
+      if (total > max) { ev.preventDefault(); fail(L.nozip + " " + mb); }
+      return;
+    }
+    ev.preventDefault();
+    Promise.all(files.map(gzip)).then(function (blobs) {
+      var size = blobs.reduce(function (s, b) { return s + b.size; }, 0);
+      if (size > max) { fail(L.big + " " + mb); return; }
+      var data = new FormData();
+      blobs.forEach(function (b, i) { data.append("files", b, files[i].name); });
+      form.querySelectorAll("input[type=hidden]").forEach(function (h) { data.append(h.name, h.value); });
+      return fetch(form.action || window.location.href, {method: "POST", body: data})
+        .then(function (r) { return r.text(); })
+        .then(function (html) { document.open(); document.write(html); document.close(); });
+    }).catch(function () { fail(L.fail); });
+  });
+}

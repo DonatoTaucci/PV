@@ -1,0 +1,3 @@
+# per rifare gli esperimenti e le figure (scripts/run_experiments.py)
+-r requirements.txt
+matplotlib>=3.8

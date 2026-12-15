@@ -11,13 +11,17 @@
 {% if error %}<div class="error-box"><strong>{{ t("Non riesco ad analizzare i dati.", "The data could not be analysed.") }}</strong> {{ error }}</div>{% endif %}
 
 <div class="grid two">
-  <form class="card" method="post" enctype="multipart/form-data" data-busy>
+  <form class="card" method="post" enctype="multipart/form-data" data-busy id="upload-form"
+        data-max-bytes="{{ max_upload_mb * 1024 * 1024 }}">
     <h3>{{ t("Carica i tuoi file", "Upload your files") }}</h3>
     <div class="field">
       <label for="files">{{ t("Uno o due file CSV", "One or two CSV files") }}</label>
-      <input id="files" type="file" name="files" accept=".csv,text/csv" multiple required>
+      <input id="files" type="file" name="files" accept=".csv,.gz,text/csv,application/gzip" multiple required>
       <div class="hint">{{ t("Due file come nel dataset Kaggle (generazione + meteo) oppure un unico file con tutte le colonne.",
-        "Two files as in the Kaggle dataset (generation + weather) or a single file with all the columns.") }}</div>
+        "Two files as in the Kaggle dataset (generation + weather) or a single file with all the columns.") }}
+        {{ t("Anche compressi (.csv.gz). I file vengono compressi dal browser prima dell'invio; il limite è", "Also compressed (.csv.gz). The browser compresses the files before sending them; the limit is") }}
+        {{ max_upload_mb }} MB {{ t("dopo la compressione.", "after compression.") }}</div>
+      <p class="small warn-text" id="upload-msg" hidden></p>
     </div>
     <div id="colmap" class="colmap" hidden>
       <p class="small"><strong>{{ t("Colonne riconosciute", "Recognised columns") }}</strong> ·
@@ -179,6 +183,11 @@
               "file": t("File", "File"), "col": t("Colonna nel file", "Column in the file"), "role": t("Significato", "Meaning"),
               "dup": t("Lo stesso significato è assegnato a più colonne:", "The same meaning is assigned to more than one column:")}|tojson }};
   setupColumnMapping(document.getElementById("files"), CM);
+  setupCompressedUpload(document.getElementById("upload-form"), {{ {
+    "big": t("I file sono troppo grandi anche compressi: il limite è", "The files are too large even when compressed: the limit is"),
+    "nozip": t("I file superano il limite e questo browser non li sa comprimere: comprimili in .gz prima di caricarli. Limite:",
+               "The files exceed the limit and this browser cannot compress them: gzip them before uploading. Limit:"),
+    "fail": t("Invio non riuscito, riprova.", "Upload failed, please try again.")}|tojson }});
   (function () {
     var dl = document.getElementById("sample-dl");
     function upd() {

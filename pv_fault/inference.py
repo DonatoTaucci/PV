@@ -12,6 +12,7 @@ campionamento diverso da 15 minuti, potenze in W, irraggiamento o temperature ma
 """
 from __future__ import annotations
 
+import gzip
 import io
 
 import joblib
@@ -29,6 +30,7 @@ from .recommendations import recommend
 _MODELS = None
 
 MAX_ROWS = 400_000
+MAX_CSV_BYTES = 120 * 1024 * 1024  # dopo la decompressione: oltre è sicuramente fuori dal limite di righe
 MAX_STEP_MIN = 60       # oltre l'ora il modello (orizzonte 2 h) non ha abbastanza punti
 NOCT_SLOPE = 30.0       # °C in più sui moduli per 1 kW/m² (stima tipo NOCT)
 
@@ -52,6 +54,14 @@ def load_models(path=C.MODEL_DIR / "pv_fault_models.joblib"):
 
 
 def read_csv(raw: bytes) -> pd.DataFrame:
+    if raw[:2] == b"\x1f\x8b":  # CSV compresso con gzip (il sito comprime i file grandi prima di inviarli)
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
+                raw = f.read(MAX_CSV_BYTES + 1)
+        except (OSError, EOFError):
+            raise UploadError("Il file compresso è danneggiato.", "The compressed file is corrupted.") from None
+        if len(raw) > MAX_CSV_BYTES:
+            raise UploadError("Il file decompresso è troppo grande.", "The decompressed file is too large.")
     text = raw.decode("utf-8-sig", errors="replace")
     sep = ";" if text[:2000].count(";") > text[:2000].count(",") else ","
     # con il separatore ";" di solito la virgola è il separatore decimale

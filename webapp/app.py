@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import secrets
 import sys
 from pathlib import Path
@@ -36,7 +37,10 @@ from i18n import t  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 40 * 1024 * 1024
+# Su Vercel una richiesta non può superare circa 4,5 MB: il browser comprime i CSV prima di
+# inviarli (vedi app.js), quindi 4 MB compressi corrispondono a 20-30 MB di CSV.
+MAX_UPLOAD_MB = 4 if os.environ.get("VERCEL") else 40
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 i18n.init_app(app)
 
 METRICS = json.loads((C.RESULTS_DIR / "metrics.json").read_text())
@@ -69,7 +73,7 @@ _PRED: dict = {}
 @app.context_processor
 def common():
     lang = i18n.current()
-    return {"card": CARD, "nav": NAV, "asset_version": ASSET_VERSION,
+    return {"card": CARD, "nav": NAV, "asset_version": ASSET_VERSION, "max_upload_mb": MAX_UPLOAD_MB,
             "cls": lambda c: class_label(c, lang), "group": lambda g: group_label(g, lang),
             "model": lambda m: model_label(m, lang),
             # le figure in inglese sono in results/figures/en con lo stesso nome
@@ -284,8 +288,8 @@ def not_found(_):
 @app.errorhandler(413)
 def too_large(_):
     return render_template("analyze.html", result=None, **sample_context(),
-                           error=t("File troppo grande: il limite è 40 MB in totale.",
-                                   "File too large: the limit is 40 MB in total.")), 413
+                           error=t(f"File troppo grande: il limite è {MAX_UPLOAD_MB} MB in totale.",
+                                   f"File too large: the limit is {MAX_UPLOAD_MB} MB in total.")), 413
 
 
 @app.errorhandler(500)

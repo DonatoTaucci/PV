@@ -46,10 +46,17 @@ function line(text, strong) {
 }
 
 // stile di base per tutti i grafici Chart.js
+/* numero con le cifre decimali richieste e il separatore della lingua della pagina */
+function fmt(x, digits) {
+  return x.toLocaleString(document.documentElement.lang || "it",
+                          {minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false});
+}
+
 function chartDefaults() {
   if (!window.Chart) return;
   Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   Chart.defaults.font.size = 12;
+  Chart.defaults.locale = document.documentElement.lang || "it";  // virgola decimale sugli assi in italiano
   Chart.defaults.color = cssVar("--ink-2");
   Chart.defaults.borderColor = cssVar("--grid");
   Chart.defaults.plugins.legend.display = false;

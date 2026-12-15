@@ -1,46 +1,51 @@
 """Testi fissi del sito (confronto con la letteratura, esempi di descrizioni), in italiano e in inglese."""
 
-# I valori sono quelli riportati negli articoli; quelli segnati come "da verificare"
-# vanno ricontrollati sul testo originale prima della consegna della tesi.
+# Valori controllati sui testi originali. Nelle stringhe italiane si usa la virgola decimale.
 LITERATURE = [
     {"work": "Ibrahim et al., Energies 15(3):1082, 2022",
-     "task": {"it": "rilevazione di anomalie con AE-LSTM, Prophet e Isolation Forest (dataset Kaggle, da verificare)",
-              "en": "anomaly detection with AE-LSTM, Prophet and Isolation Forest (Kaggle dataset, to be checked)"},
-     "result": {"it": "accuratezza > 97 %", "en": "accuracy > 97 %"},
-     "difference": {"it": "stesso impianto e accuratezza come metrica: con il 95 % di istanti normali "
-                          "un modello che dice sempre 'normale' supera già il 95 %",
-                    "en": "same plant and accuracy as the metric: with 95 % normal slots a model that "
-                          "always says 'normal' already scores above 95 %"}},
+     "task": {"it": "rilevazione di anomalie con AE-LSTM, Prophet e Isolation Forest sul dataset Kaggle "
+                    "\"Solar Power Generation Data\", un solo inverter dell'impianto 1 (13 anomalie individuate a vista)",
+              "en": "anomaly detection with AE-LSTM, Prophet and Isolation Forest on the Kaggle dataset "
+                    "\"Solar Power Generation Data\", a single inverter of plant 1 (13 anomalies identified by eye)"},
+     "result": {"it": "AE-LSTM R² = 98,2 %; Isolation Forest accuratezza 89,6 % (F1 0,945)",
+                "en": "AE-LSTM R² = 98.2%; Isolation Forest accuracy 89.6% (F1 0.945)"},
+     "difference": {"it": "stesso dataset, ma un solo inverter e 13 anomalie etichettate a mano: nessuna prova su "
+                          "giorni successivi, su altri inverter o sull'altro impianto, e l'accuratezza con classi "
+                          "così sbilanciate dice poco",
+                    "en": "same dataset, but a single inverter and 13 hand-labelled anomalies: no test on later days, "
+                          "on other inverters or on the other plant, and accuracy says little with such "
+                          "imbalanced classes"}},
     {"work": "Kalra et al., Electricity 5(3), 2024",
-     "task": {"it": "previsione della potenza e rilevazione di guasti (dataset da verificare)",
-              "en": "power forecasting and fault detection (dataset to be checked)"},
-     "result": {"it": "R² = 0.95", "en": "R² = 0.95"},
-     "difference": {"it": "confrontabile con il gemello digitale di questo lavoro, non con la previsione dei guasti",
-                    "en": "comparable with the digital twin of this work, not with fault forecasting"}},
+     "task": {"it": "previsione della potenza e rilevazione di guasti su un dataset Kaggle simulato di un impianto "
+                    "residenziale (10.000 campioni)",
+              "en": "power forecasting and fault detection on a simulated Kaggle dataset of a residential plant "
+                    "(10,000 samples)"},
+     "result": {"it": "R² = 0,95", "en": "R² = 0.95"},
+     "difference": {"it": "dati simulati e non misurati; confrontabile con il gemello digitale di questo lavoro, "
+                          "non con la previsione dei guasti",
+                    "en": "simulated rather than measured data; comparable with the digital twin of this work, "
+                          "not with fault forecasting"}},
     {"work": {"it": "Notebook pubblici sullo stesso dataset", "en": "Public notebooks on the same dataset"},
      "task": {"it": "regressione di DC_POWER sull'impianto 1", "en": "DC_POWER regression on plant 1"},
-     "result": {"it": "R² ≈ 0.99", "en": "R² ≈ 0.99"},
+     "result": {"it": "R² ≈ 0,99", "en": "R² ≈ 0.99"},
      "difference": {"it": "split casuale (istanti vicini tra train e test) e scala DC dell'impianto 1 non corretta",
                     "en": "random split (neighbouring slots in train and test) and uncorrected DC scale of plant 1"}},
     {"work": "Bommes et al., arXiv:2112.02922, 2022",
      "task": {"it": "immagini IR, addestramento su un impianto e test su un altro",
               "en": "IR images, trained on one plant and tested on another"},
-     "result": {"it": "AUROC 73–97 % su 9 coppie di impianti", "en": "AUROC 73–97 % over 9 plant pairs"},
-     "difference": {"it": "dati diversi, ma stessa prova tra impianti: anche lì il risultato cambia molto con la coppia",
-                    "en": "different data, but the same cross-plant test: there too the result depends a lot on the pair"}},
-    {"work": {"it": "Feng et al., SunDown, ACM TCPS 2021 (autori da verificare)",
-              "en": "Feng et al., SunDown, ACM TCPS 2021 (authors to be checked)"},
+     "result": {"it": "AUROC 73,3–96,6 % su 9 combinazioni di impianti",
+                "en": "AUROC 73.3–96.6% over 9 plant combinations"},
+     "difference": {"it": "dati diversi, ma stessa prova tra impianti: anche lì il risultato cambia molto con la "
+                          "combinazione",
+                    "en": "different data, but the same cross-plant test: there too the result depends a lot on "
+                          "the combination"}},
+    {"work": "Feng et al., SunDown, ACM TCPS 2021",
      "task": {"it": "rilevazione di guasti per pannello confrontando pannelli vicini",
               "en": "per-panel fault detection by comparing neighbouring panels"},
-     "result": {"it": "99 % su guasti singoli", "en": "99 % on single faults"},
+     "result": {"it": "98,8 % su guasti di singolo pannello, 97,2 % su guasti concomitanti",
+                "en": "98.8% on single-panel faults, 97.2% on concurrent faults"},
      "difference": {"it": "stessa idea del confronto tra pari, ma per riconoscere guasti in corso, non per prevederli",
                     "en": "same peer-comparison idea, but to recognise ongoing faults, not to forecast them"}},
-    {"work": {"it": "Livera et al., Renewable Energy, 2019 (da verificare)",
-              "en": "Livera et al., Renewable Energy, 2019 (to be checked)"},
-     "task": {"it": "rassegna dei metodi di diagnosi basati sui dati di prestazione",
-              "en": "review of diagnosis methods based on performance data"},
-     "result": {"it": "—", "en": "—"},
-     "difference": {"it": "inquadramento generale", "en": "general background"}},
 ]
 
 SYMPTOM_EXAMPLES = {

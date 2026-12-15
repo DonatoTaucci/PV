@@ -62,7 +62,7 @@
 <thead><tr><th>{{ t("Scenario", "Scenario") }}</th><th class="num">{{ t("Sistema", "System") }} macro-F1</th><th class="num">{{ t("Persistenza", "Persistence") }} macro-F1</th>
   <th>Δ [{{ t("IC 95 %", "95 % CI") }}]</th><th class="num">{{ t("Sistema", "System") }} MCC</th><th class="num">{{ t("Persistenza", "Persistence") }} MCC</th></tr></thead>
 <tbody>{% for key, name, r in rows %}<tr><td>{{ name }}</td><td class="num">{{ r.hybrid.macro_F1 }}</td><td class="num">{{ r.persistence.macro_F1 }}</td>
-<td>{{ (r.hybrid.macro_F1 - r.persistence.macro_F1)|round(3) }} [{{ r.CI95_macroF1_hybrid_minus_persistence.low }}, {{ r.CI95_macroF1_hybrid_minus_persistence.high }}]</td>
+<td>{{ (r.hybrid.macro_F1 - r.persistence.macro_F1)|round(3) }} [{{ r.CI95_macroF1_hybrid_minus_persistence.low }}{{ t('; ', ', ') }}{{ r.CI95_macroF1_hybrid_minus_persistence.high }}]</td>
 <td class="num">{{ r.hybrid.MCC }}</td><td class="num">{{ r.persistence.MCC }}</td></tr>{% endfor %}</tbody>
 </table></div>
 
@@ -84,12 +84,12 @@
   <div class="card table-wrap"><h3>{{ t("Gruppi di feature", "Feature groups") }} (P1+P2, {{ model(M.protocol.reference_model) }})</h3><table>
     <thead><tr><th>{{ t("Gruppo", "Group") }}</th><th>{{ t("AUC-PR per finestra", "AUC-PR per window") }}</th><th class="num">{{ t("Media", "Mean") }}</th><th>{{ t("Esito", "Outcome") }}</th></tr></thead>
     <tbody>{% for k, v in s.feature_ablation.items() %}<tr class="{{ 'sel' if k == s.feature_set_selected }}"><td>{{ group(k) }}</td>
-      <td>{{ v.AP_folds|join(' · ') }}</td><td class="num">{{ v.AP_mean }}</td><td>{{ t('accettato', 'accepted') if v.accepted else t('scartato', 'rejected') }}</td></tr>{% endfor %}</tbody>
+      <td>{{ v.AP_folds|map('num')|join(' · ') }}</td><td class="num">{{ v.AP_mean }}</td><td>{{ t('accettato', 'accepted') if v.accepted else t('scartato', 'rejected') }}</td></tr>{% endfor %}</tbody>
   </table></div>
   <div class="card table-wrap"><h3>{{ t("Classificatori", "Classifiers") }} (P1+P2)</h3><table>
     <thead><tr><th>{{ t("Candidato", "Candidate") }}</th><th>{{ t("Per finestra", "Per window") }}</th><th class="num">{{ t("Media", "Mean") }}</th></tr></thead>
     <tbody>{% for k, v in s.classifier_validation.items()|sort(attribute='1.AP_mean', reverse=True) %}<tr class="{{ 'sel' if k == s.classifier_selected }}">
-      <td>{{ model(k) }}</td><td class="small">{{ v.AP_folds|join(' · ') }}</td><td class="num">{{ v.AP_mean }}</td></tr>{% endfor %}</tbody>
+      <td>{{ model(k) }}</td><td class="small">{{ v.AP_folds|map('num')|join(' · ') }}</td><td class="num">{{ v.AP_mean }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </div>
 <p class="small muted">{{ t("Scelte per gli altri gruppi", "Choices for the other groups") }}: {% for g, sel in M.selection.items() if g != 'P1+2' %}{{ g }} → {{ model(sel.twin_selected) }}, {{ group(sel.feature_set_selected) }},
@@ -103,7 +103,7 @@
 <div class="card table-wrap"><table>
 <thead><tr><th>{{ t("Scenario", "Scenario") }}</th><th class="num">AUC-PR v1</th><th class="num">AUC-PR v2</th><th class="num">{{ t("Differenza", "Difference") }}</th></tr></thead>
 <tbody>{% for key, name, r in rows %}<tr><td>{{ name }}</td><td class="num">{{ v1[key].AP }}</td><td class="num">{{ r.onset_electrical.AP }}</td>
-  <td class="num">{{ '%+.3f'|format(r.onset_electrical.AP - v1[key].AP) }}</td></tr>{% endfor %}</tbody>
+  <td class="num">{{ (r.onset_electrical.AP - v1[key].AP)|num('%+.3f') }}</td></tr>{% endfor %}</tbody>
 </table></div>
 <p class="small muted">{{ t("Il periodo di test era già stato usato per valutare la versione 1: il confronto è indicativo, non una seconda prova indipendente.",
   "The test period had already been used to evaluate version 1: the comparison is indicative, not a second independent test.") }}</p>
@@ -141,7 +141,7 @@
       options: {interaction: {mode: "index", intersect: false},
         scales: {x: {grid: {display: false}}, y: {beginAtZero: true, title: {display: true, text: "AUC-PR"}}},
         plugins: {tooltip: {callbacks: {
-          label: function (c) { return " " + c.parsed.y.toFixed(3) + "  " + c.dataset.label; },
+          label: function (c) { return " " + fmt(c.parsed.y, 3) + "  " + c.dataset.label; },
           afterBody: function (it) { var i = it[0].dataIndex; return D.L.ci + ": " + D.lo[i] + "–" + D.hi[i]; }}}}}
     });
   }

@@ -125,8 +125,8 @@
     <td><code>{{ i.inverter }}</code></td>
     <td><span class="badge s-{{ i.state_now }}">{{ cls(i.state_now) }}</span></td>
     <td class="num">{{ i.r_peer if i.r_peer is not none else '—' }}</td>
-    <td>{% if i.risk is not none %}<div class="meter"><div class="track"><div class="fill {{ 'hot' if i.risk >= result.threshold }}" style="width: {{ (i.risk * 100)|round(1) }}%"></div>
-      <div class="tick" style="left: {{ (result.threshold * 100)|round(1) }}%"></div></div><span>{{ (i.risk * 100)|round|int }} %</span></div>
+    <td>{% if i.risk is not none %}<div class="meter"><div class="track"><div class="fill {{ 'hot' if i.risk >= result.threshold }}" style="width: {{ (i.risk * 100)|round(1)|tojson }}%"></div>
+      <div class="tick" style="left: {{ (result.threshold * 100)|round(1)|tojson }}%"></div></div><span>{{ (i.risk * 100)|round|int }} %</span></div>
       {% else %}<span class="muted small">{{ t("già in guasto", "already faulty") }}</span>{% endif %}</td>
     <td class="num">{{ i.alarms_today }}</td>
     <td class="num small">{{ i.fault_slots.SOTTOPRESTAZIONE }} {{ t("sott.", "under.") }} · {{ i.fault_slots.INVERTER_FERMO }} {{ t("fermo", "trip") }} · {{ i.fault_slots.PERDITA_COMUNICAZIONE }} {{ t("dati", "data") }}</td>
@@ -212,7 +212,7 @@
       options: {interaction: {mode: "index", intersect: false},
         scales: {x: {ticks: {maxTicksLimit: 8, autoSkip: true}, grid: {display: false}},
                  y: {beginAtZero: true, title: {display: true, text: L.unit}}},
-        plugins: {tooltip: {callbacks: {label: function (c) { return " " + (c.parsed.y === null ? "—" : c.parsed.y.toFixed(3)) + "  " + c.dataset.label; }}}}},
+        plugins: {tooltip: {callbacks: {label: function (c) { return " " + (c.parsed.y === null ? "—" : fmt(c.parsed.y, 3)) + "  " + c.dataset.label; }}}}},
       plugins: [crosshair]
     });
   }

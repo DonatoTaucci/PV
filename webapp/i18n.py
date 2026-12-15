@@ -42,6 +42,20 @@ def tr(value):
     return value
 
 
+def num(value, fmt: str | None = None) -> str:
+    """Numero con il separatore decimale della lingua: 0,005 in italiano, 0.005 in inglese."""
+    text = fmt % value if fmt else str(value)
+    return text.replace(".", ",") if current() == "it" else text
+
+
+def _finalize(value):
+    # Ogni float stampato in un template segue la lingua della pagina. Dove il valore finisce in CSS o
+    # JavaScript (larghezze, soglie dei grafici) i template usano |tojson, che non passa di qui.
+    if isinstance(value, float):
+        return num(value)
+    return value
+
+
 def switch_url(lang: str) -> str:
     """Stessa pagina nell'altra lingua (per le richieste GET mantiene i parametri)."""
     args = {k: v for k, v in request.args.items() if k != "lang"} if request.method == "GET" else {}
@@ -50,6 +64,9 @@ def switch_url(lang: str) -> str:
 
 
 def init_app(app):
+    app.jinja_env.finalize = _finalize
+    app.jinja_env.filters["num"] = num
+
     @app.before_request
     def _set_lang():
         g.lang = detect()

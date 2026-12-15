@@ -303,17 +303,15 @@ versioni si sovrappongono ampiamente.
 ## 9. Confronto con altri lavori
 
 I risultati in letteratura vanno letti con attenzione: quasi sempre sono ottenuti sullo stesso
-impianto, con split casuali e riportando l'accuratezza. Valori di dettaglio e dataset vanno ancora
-verificati sui testi originali.
+impianto, con split casuali e riportando l'accuratezza.
 
 | Lavoro | Dati e compito | Risultato riportato | Differenze rispetto a questo lavoro |
 |---|---|---|---|
-| Ibrahim et al., Energies 15(3):1082, 2022 | dataset Kaggle (da verificare), rilevazione di anomalie con AE-LSTM, Prophet, Isolation Forest e classificatori | accuratezza > 97 % | stesso impianto, accuratezza come metrica |
-| Kalra et al., Electricity 5(3), 2024 | previsione della potenza e rilevazione di guasti (dataset da verificare) | R² = 0.95 | confrontabile con il gemello digitale (R² 0.97 su P1) |
-| Notebook pubblici sul dataset | regressione di DC_POWER sull'impianto 1 | R² ≈ 0.99 | split casuale e scala DC non corretta |
-| Bommes et al., arXiv:2112.02922, 2022 | immagini IR, addestramento su un impianto e test su un altro | AUROC 73–97 % su 9 coppie di impianti | dati diversi, ma stesso tipo di prova tra impianti: anche lì le prestazioni variano molto con la coppia |
-| Feng et al., SunDown, ACM TCPS 2021 (autori da verificare) | rilevazione di guasti per pannello confrontando pannelli vicini | 99 % su guasti singoli | stessa idea del confronto tra pari, ma per rilevare guasti in corso, non per prevederli |
-| Livera et al., Renewable Energy, 2019 (da verificare) | rassegna dei metodi di diagnosi basati sui dati di prestazione | — | inquadramento |
+| Ibrahim et al., Energies 15(3):1082, 2022 | dataset Kaggle "Solar Power Generation Data", un solo inverter dell'impianto 1 (13 anomalie individuate a vista); rilevazione di anomalie con AE-LSTM, Prophet e Isolation Forest | AE-LSTM R² = 98,2 %; Isolation Forest accuratezza 89,6 % (F1 0,945) | stesso dataset, ma un solo inverter e 13 anomalie etichettate a mano: nessuna prova su giorni successivi, altri inverter o l'altro impianto; accuratezza come metrica |
+| Kalra et al., Electricity 5(3), 2024 | dataset Kaggle simulato di un impianto residenziale (10.000 campioni); previsione della potenza e rilevazione di guasti | R² = 0,95 | dati simulati; confrontabile con il gemello digitale (R² 0,97 su P1) |
+| Notebook pubblici sul dataset | regressione di DC_POWER sull'impianto 1 | R² ≈ 0,99 | split casuale e scala DC non corretta |
+| Bommes et al., arXiv:2112.02922, 2022 | immagini IR, addestramento su un impianto e test su un altro | AUROC 73,3–96,6 % su 9 combinazioni di impianti | dati diversi, ma stesso tipo di prova tra impianti: anche lì le prestazioni variano molto con la combinazione |
+| Feng et al., SunDown, ACM TCPS 2021 | rilevazione di guasti per pannello confrontando pannelli vicini | 98,8 % su guasti di singolo pannello, 97,2 % su guasti concomitanti | stessa idea del confronto tra pari, ma per rilevare guasti in corso, non per prevederli |
 
 ## 10. Il sito
 

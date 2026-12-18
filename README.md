@@ -127,23 +127,25 @@ Dettagli e risultati in `docs/relazione.md`.
 
 ## Deploy
 
-`render.yaml` contiene la configurazione per Render (piano gratuito). Il servizio parte con:
-
-```bash
-gunicorn --chdir webapp app:app --bind 0.0.0.0:$PORT
-```
-
-Chiave e nome del modello linguistico, se servono, vanno aggiunti come variabili d'ambiente nel pannello di Render.
-
-Il sito è pubblicato anche su Vercel, all'indirizzo https://pv-fault.vercel.app, e si aggiorna a ogni push su `main`.
-Su Vercel il sito gira come funzione Python: il punto d'ingresso è `main.py`, le impostazioni sono in
-`vercel.json` (durata massima 60 s, dati grezzi e documenti esclusi dal pacchetto). Due differenze
-rispetto a Render:
+Il sito è pubblicato su Vercel, all'indirizzo https://pv-fault.vercel.app, e si aggiorna a ogni push su `main`.
+Gira come funzione Python: il punto d'ingresso è `main.py`, le impostazioni sono in `vercel.json`
+(durata massima 60 s, dati grezzi e documenti esclusi dal pacchetto). Due accorgimenti:
 
 - il runtime non ha `libgomp`, che serve a LightGBM: `main.py` carica la copia in `vendor/`
   (presa dal wheel di scikit-learn, con il soname cambiato in `libgomp.so.1` tramite `patchelf`);
 - le richieste non possono superare 4,5 MB, quindi il limite di caricamento è 4 MB e il browser
   comprime i CSV più grandi con gzip prima di inviarli.
+
+Chiave e nome del modello linguistico, se servono, vanno aggiunti come variabili d'ambiente nelle
+impostazioni del progetto su Vercel.
+
+In alternativa resta la configurazione per Render (`render.yaml`, piano gratuito), con avvio tramite:
+
+```bash
+gunicorn --chdir webapp app:app --bind 0.0.0.0:$PORT
+```
+
+Su Render il limite di caricamento è 40 MB.
 
 Le versioni in `requirements.txt` sono fissate perché il modello salvato va caricato con le stesse
 versioni di scikit-learn e LightGBM usate per addestrarlo.

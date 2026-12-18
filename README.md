@@ -95,6 +95,8 @@ pv_fault/
   columns.py         riconoscimento delle colonne dei CSV caricati
   inference.py       applicazione del modello ai CSV caricati sul sito
   synthetic.py       dati SCADA simulati (sano, con guasti, casuali)
+main.py              punto d'ingresso per Vercel
+vendor/libgomp.so.1  libreria OpenMP per LightGBM, che manca nel runtime di Vercel
 scripts/run_experiments.py
 scripts/benchmark_models.py   confronto esteso dei modelli (stesso protocollo)
 webapp/
@@ -132,6 +134,15 @@ gunicorn --chdir webapp app:app --bind 0.0.0.0:$PORT
 ```
 
 Chiave e nome del modello linguistico, se servono, vanno aggiunti come variabili d'ambiente nel pannello di Render.
+
+Su Vercel il sito gira come funzione Python: il punto d'ingresso è `main.py`, le impostazioni sono in
+`vercel.json` (durata massima 60 s, dati grezzi e documenti esclusi dal pacchetto). Due differenze
+rispetto a Render:
+
+- il runtime non ha `libgomp`, che serve a LightGBM: `main.py` carica la copia in `vendor/`
+  (presa dal wheel di scikit-learn, con il soname cambiato in `libgomp.so.1` tramite `patchelf`);
+- le richieste non possono superare 4,5 MB, quindi il limite di caricamento è 4 MB e il browser
+  comprime i CSV più grandi con gzip prima di inviarli.
 
 Le versioni in `requirements.txt` sono fissate perché il modello salvato va caricato con le stesse
 versioni di scikit-learn e LightGBM usate per addestrarlo.

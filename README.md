@@ -135,6 +135,7 @@ gunicorn --chdir webapp app:app --bind 0.0.0.0:$PORT
 
 Chiave e nome del modello linguistico, se servono, vanno aggiunti come variabili d'ambiente nel pannello di Render.
 
+Il sito è pubblicato anche su Vercel, all'indirizzo https://pv-fault.vercel.app, e si aggiorna a ogni push su `main`.
 Su Vercel il sito gira come funzione Python: il punto d'ingresso è `main.py`, le impostazioni sono in
 `vercel.json` (durata massima 60 s, dati grezzi e documenti esclusi dal pacchetto). Due differenze
 rispetto a Render:

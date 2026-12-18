@@ -61,6 +61,14 @@ python webapp/app.py                  # sito su http://127.0.0.1:5000
 
 Con `python scripts/run_experiments.py --fast` si salta l'analisi di sensibilità.
 
+Il confronto esteso con altri modelli (CatBoost, XGBoost, Isolation Forest, autoencoder LSTM) usa lo
+stesso split, le stesse feature e le stesse metriche e non cambia il modello finale:
+
+```bash
+pip install -r requirements-experiments.txt
+python scripts/benchmark_models.py    # circa 12 minuti su 2 core -> results/benchmark.json
+```
+
 Lo script rigenera:
 
 - `results/summary.md`: tutte le tabelle dei risultati;
@@ -88,6 +96,7 @@ pv_fault/
   inference.py       applicazione del modello ai CSV caricati sul sito
   synthetic.py       dati SCADA simulati (sano, con guasti, casuali)
 scripts/run_experiments.py
+scripts/benchmark_models.py   confronto esteso dei modelli (stesso protocollo)
 webapp/
   app.py             rotte Flask
   content.py         testi fissi (letteratura, esempi)

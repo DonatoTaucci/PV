@@ -9,7 +9,7 @@
   i giorni ({{ M.protocol.n_bootstrap }} ripetizioni), perché istanti vicini non sono indipendenti.{% endif %}</p>
 <p class="toc"><a href="#insorgenza">{{ t("Insorgenza", "Onset") }}</a><a href="#eventi">{{ t("Eventi", "Events") }}</a>
   <a href="#persistenza">{{ t("Stato a 2 ore", "State at 2 hours") }}</a><a href="#gemello">{{ t("Gemello digitale", "Digital twin") }}</a>
-  <a href="#selezione">{{ t("Selezione", "Selection") }}</a><a href="#v1">{{ t("Versione 1", "Version 1") }}</a><a href="#figure">{{ t("Figure", "Figures") }}</a></p>
+  <a href="#selezione">{{ t("Selezione", "Selection") }}</a>{% if B %}<a href="#confronto">{{ t("Altri modelli", "Other models") }}</a>{% endif %}<a href="#v1">{{ t("Versione 1", "Version 1") }}</a><a href="#figure">{{ t("Figure", "Figures") }}</a></p>
 
 <h2 id="insorgenza">{{ t("Previsione dell'insorgenza di un guasto", "Forecasting the onset of a fault") }}</h2>
 <p class="muted">{% if en %}Main metric: area under the precision-recall curve (AUC-PR). A random alarm has an AUC-PR equal to the
@@ -94,6 +94,50 @@
 </div>
 <p class="small muted">{{ t("Scelte per gli altri gruppi", "Choices for the other groups") }}: {% for g, sel in M.selection.items() if g != 'P1+2' %}{{ g }} → {{ model(sel.twin_selected) }}, {{ group(sel.feature_set_selected) }},
   {{ model(sel.classifier_selected) }}, {{ t("soglia", "threshold") }} {{ sel.threshold_from_validation }}{{ '; ' if not loop.last }}{% endfor %}.</p>
+
+{% if B %}
+{% set fam_en = {'Regressione logistica': 'Logistic regression'} %}
+{% set uns = ['Isolation Forest', 'LSTM Autoencoder'] %}
+<h2 id="confronto">{{ t("Confronto con altri modelli", "Comparison with other models") }}</h2>
+<p class="muted">{% if en %}Same time split, same features and same metrics as the final model. For each family the configuration
+  is chosen on the two validation windows, then calibrated (Platt) and thresholded (best F1) on out-of-sample predictions.
+  CatBoost and XGBoost are two more gradient boosting methods; Isolation Forest and the LSTM autoencoder are unsupervised: they
+  learn only from normal slots and use the anomaly score as the risk. The final model does not change: it is still the
+  family with the best mean validation AUC-PR.{% else %}Stesso split temporale, stesse feature e stesse metriche del modello
+  finale. Per ogni famiglia la configurazione è scelta sulle due finestre di validazione, poi calibrata (Platt) e con soglia di
+  massimo F1 sulle predizioni fuori campione. CatBoost e XGBoost sono altri due metodi di gradient boosting; Isolation Forest e
+  l'autoencoder LSTM sono non supervisionati: imparano solo dagli istanti normali e usano il punteggio di anomalia come rischio.
+  Il modello finale non cambia: resta la famiglia con l'AUC-PR media in validazione più alta.{% endif %}</p>
+{% set p = B['paired_vs_extra_trees_P1+2_test'] %}
+<div class="card table-wrap"><h3>{{ t("Impianti 1+2, ultimi 7 giorni", "Plants 1+2, last 7 days") }}</h3><table>
+<thead><tr><th>{{ t("Famiglia e configurazione scelta", "Family and chosen configuration") }}</th><th class="num">{{ t("AUC-PR validazione", "Validation AUC-PR") }}</th>
+  <th class="num">{{ t("AUC-PR test", "Test AUC-PR") }}</th><th>{{ t("IC 95 %", "95 % CI") }}</th><th class="num">Lift</th>
+  <th class="num">{{ t("Eventi anticipati", "Events anticipated") }}</th><th class="num">{{ t("Falsi allarmi / inv.·giorno", "False alarms / inv.·day") }}</th>
+  <th>{{ t("Δ vs finale [IC 95 %]", "Δ vs final [95 % CI]") }}</th></tr></thead>
+<tbody>{% for f, r in B.test['P1+2'].items()|sort(attribute='1.AP', reverse=True) %}{% set v = B.validation['P1+2'][f] %}{% set e = r.events_at_threshold %}
+<tr class="{{ 'sel' if f == 'Extra Trees' }}"><td>{{ fam_en.get(f, f) if en else f }}{% if f in uns %} <span class="small muted">({{ t('non supervisionato', 'unsupervised') }})</span>{% endif %}<br><span class="small muted">{{ model(r.model) }}</span></td><td class="num">{{ v.AP_mean|num('%.4f') }}</td><td class="num"><strong>{{ r.AP|num('%.4f') }}</strong></td>
+<td>{{ r.CI95_AP.low|num('%.3f') }}–{{ r.CI95_AP.high|num('%.3f') }}</td><td class="num">×{{ r.lift|num('%.1f') }}</td>
+<td class="num">{{ e.events_anticipated }}/{{ e.n_events }}</td><td class="num">{{ e.false_alarms_per_inverter_day|num('%.3f') }}</td>
+<td>{% if f in p %}{{ p[f].delta_AP|num('%+.3f') }} [{{ p[f].CI95[0]|num('%+.3f') }}{{ t('; ', ', ') }}{{ p[f].CI95[1]|num('%+.3f') }}]{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+<div class="card table-wrap"><h3>{{ t("Altri scenari: AUC-PR sul test", "Other scenarios: test AUC-PR") }}</h3><table>
+<thead><tr><th>{{ t("Famiglia", "Family") }}</th><th class="num">{{ t("Impianto 1", "Plant 1") }}</th><th class="num">{{ t("Impianto 2", "Plant 2") }}</th>
+  <th class="num">P1 → P2</th><th class="num">P2 → P1</th></tr></thead>
+<tbody>{% for f in B.test['P1+2'] %}<tr class="{{ 'sel' if f == 'Extra Trees' }}"><td>{{ fam_en.get(f, f) if en else f }}</td>
+<td class="num">{{ B.test.P1[f].AP|num('%.4f') }}</td><td class="num">{{ B.test.P2[f].AP|num('%.4f') }}</td>
+<td class="num">{{ B.cross_plant.P1_to_P2[f].AP|num('%.4f') }}</td><td class="num">{{ B.cross_plant.P2_to_P1[f].AP|num('%.4f') }}</td></tr>{% endfor %}
+<tr class="small muted"><td>{{ t("Regola semplice", "Simple rule") }}</td><td class="num">{{ B.test.P1['Extra Trees'].heuristic_AP|num('%.4f') }}</td>
+<td class="num">{{ B.test.P2['Extra Trees'].heuristic_AP|num('%.4f') }}</td><td class="num">{{ B.cross_plant.P1_to_P2['Extra Trees'].heuristic_AP|num('%.4f') }}</td>
+<td class="num">{{ B.cross_plant.P2_to_P1['Extra Trees'].heuristic_AP|num('%.4f') }}</td></tr></tbody>
+</table></div>
+<p class="small muted">{% if en %}On the test week CatBoost, XGBoost and LightGBM reach a higher AUC-PR than Extra Trees, but the
+  paired 95 % intervals of the difference include zero; choosing the model on the test results would mean using the test to
+  select it.{% else %}Nella settimana di test CatBoost, XGBoost e LightGBM hanno un'AUC-PR più alta degli Extra Trees, ma gli
+  intervalli al 95 % della differenza (bootstrap appaiato per giorni) contengono lo zero; scegliere il modello in base al test
+  vorrebbe dire usare il test per selezionarlo.{% endif %}</p>
+<figure><img src="{{ fig('fig11_benchmark_modelli.png') }}" alt="{{ t('Confronto tra famiglie di modelli', 'Comparison of model families') }}" loading="lazy">
+  <figcaption>{{ t("AUC-PR sul test P1+P2 e nel trasferimento P1 → P2 per ogni famiglia di modelli.", "Test AUC-PR on P1+P2 and in the P1 → P2 transfer for each model family.") }}</figcaption></figure>
+{% endif %}
 
 <h2 id="v1">{{ t("Rispetto alla versione 1", "Compared with version 1") }}</h2>
 <p class="muted">{% if en %}Version 1 chose the model on a single validation week and used only the base features. Version 2 uses two

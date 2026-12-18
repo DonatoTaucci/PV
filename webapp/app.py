@@ -45,6 +45,9 @@ i18n.init_app(app)
 
 METRICS = json.loads((C.RESULTS_DIR / "metrics.json").read_text())
 CARD = json.loads((C.MODEL_DIR / "model_card.json").read_text())
+# confronto esteso dei modelli (scripts/benchmark_models.py); facoltativo
+_BENCH = C.RESULTS_DIR / "benchmark.json"
+BENCHMARK = json.loads(_BENCH.read_text()) if _BENCH.exists() else None
 REPORTS = {p: json.loads((C.RESULTS_DIR / f"cleaning_report_plant{p}.json").read_text()) for p in C.PLANTS}
 SAMPLE = C.ROOT / "data" / "sample" / "esempio_scada_plant2.csv"
 # cambia quando cambiano CSS o JS, così il browser non usa una copia vecchia
@@ -259,7 +262,7 @@ def explore_api():
 
 @app.get("/risultati")
 def results():
-    return render_template("results.html", M=METRICS, rows=scenario_rows(), v1=V1_RESULTS)
+    return render_template("results.html", M=METRICS, rows=scenario_rows(), v1=V1_RESULTS, B=BENCHMARK)
 
 
 @app.get("/metodo")

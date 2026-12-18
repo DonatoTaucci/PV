@@ -1,3 +1,6 @@
-# per rifare gli esperimenti e le figure (scripts/run_experiments.py)
+# per rifare gli esperimenti e le figure (scripts/run_experiments.py, scripts/benchmark_models.py)
 -r requirements.txt
 matplotlib>=3.8
+catboost>=1.2
+xgboost>=2.0
+torch>=2.2    # solo per l'autoencoder LSTM del benchmark (versione CPU)
